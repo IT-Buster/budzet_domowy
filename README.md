@@ -1,0 +1,114 @@
+# Budżet domowy
+
+Aplikacja okienkowa dla Windows do pilnowania stałych opłat w domu: rachunków za media, czynszu, rat, ubezpieczeń, abonamentów oraz opłat za zajęcia dzieci. Napisana w C# (WinForms, .NET 10), dane trzyma w lokalnej bazie SQLite.
+
+Najważniejsze, co robi: na każdy miesiąc sama tworzy listę płatności do zrobienia, pokazuje co jest opłacone, co się zbliża, a co jest po terminie.
+
+![Płatności miesiąca](docs/screenshots/01_platnosci_miesiaca.png)
+
+## Jak to działa
+
+1. **Wpisujesz stałe opłaty raz:** nazwę, kwotę, jak często się powtarzają (co miesiąc, co 2 miesiące, kwartalnie, co pół roku, raz w roku albo jednorazowo), dzień płatności, odbiorcę i numer konta. Możesz też podać datę ostatniej płatności, np. koniec kredytu albo koniec roku szkolnego.
+2. **Program sam tworzy płatności** na bieżący i następny miesiąc. Jeśli przez jakiś czas go nie uruchomisz, przy następnym starcie uzupełni wszystkie pominięte miesiące, więc żaden rachunek nie umknie. Przeglądanie przyszłych miesięcy tworzy płatności na zapas, więc łatwo zaplanować wydatki.
+3. **Odznaczasz, co zostało zapłacone.** Przy rachunkach o zmiennej kwocie (prąd, gaz, woda) w zobowiązaniu wpisujesz kwotę szacunkową, a przy opłacaniu poprawiasz ją na faktyczną z faktury.
+4. **Przy każdym uruchomieniu** program pokazuje przypomnienie z listą płatności po terminie i tych, które trzeba zapłacić w ciągu 3 dni.
+
+Zmiana kwoty lub cyklu zobowiązania przelicza tylko nieopłacone płatności od bieżącego miesiąca. Historia opłaconych pozostaje nietknięta.
+
+## Zakładki
+
+### Płatności miesiąca
+
+Lista wszystkich płatności w wybranym miesiącu (widoczna na zrzucie wyżej), oznaczona kolorami:
+
+| Kolor | Znaczenie |
+|---|---|
+| zielony | opłacone |
+| czerwony | po terminie (z liczbą dni opóźnienia) |
+| żółty | termin dziś lub w ciągu 3 dni |
+
+- Przyciski ◀ / ▶ przełączają miesiące. Opcja „Pokaż wszystkie nieopłacone” zbiera zaległości ze wszystkich miesięcy w jednej liście.
+- Podwójne kliknięcie albo spacja otwiera okno opłacania. Jest też cofanie opłacenia, edycja, kopiowanie numeru konta do schowka (do wklejenia w banku) i usunięcie pozycji z jednego miesiąca, np. gdy w wakacje nie ma zajęć.
+- Na dole widać sumę za miesiąc, ile już opłacono, ile zostało do zapłaty i łączne zaległości.
+
+![Okno opłacania rachunku](docs/screenshots/05_oplacanie_rachunku.png)
+
+### Rachunki i zobowiązania
+
+Stałe opłaty pogrupowane w kategorie: prąd, gaz, woda, ogrzewanie, czynsz, śmieci, internet/TV/telefon, kredyty, ubezpieczenia, abonamenty, szkoła/przedszkole, podatki i inne. Można też wpisać własną kategorię. Pod listą jest średni koszt miesięczny i roczny, np. opłata roczna jest liczona jako 1/12 na miesiąc.
+
+Zobowiązania, których nie chcesz już opłacać, ale które mają historię płatności, można oznaczyć jako nieaktywne zamiast je usuwać.
+
+![Rachunki i zobowiązania](docs/screenshots/02_rachunki_i_zobowiazania.png)
+
+### Zajęcia dzieci
+
+Lista dzieci i ich zajęć dodatkowych z harmonogramem („wt i czw 17:00–18:00”), miejscem lub prowadzącym i opłatą: miesięczną, kwartalną albo semestralną. Listę można filtrować po dziecku. Nowe zajęcia domyślnie kończą się 30 czerwca, czyli z końcem roku szkolnego.
+
+![Zajęcia dzieci](docs/screenshots/03_zajecia_dzieci.png)
+
+![Edycja zajęć](docs/screenshots/06_edycja_zajec.png)
+
+### Podsumowanie roczne
+
+Tabela: miesiące × kategorie albo miesiące × dzieci. Pokazuje kwoty zaplanowane, zapłacone albo pozostałe do zapłaty, z sumami w wierszach i kolumnach.
+
+![Podsumowanie roczne](docs/screenshots/04_podsumowanie_roczne.png)
+
+### Menu
+
+- **Plik → Utwórz kopię zapasową bazy:** zapisuje kopię pliku bazy w wybranym miejscu.
+- **Plik → Otwórz folder z bazą.**
+- **Dane → Dzieci:** dodawanie, zmiana imienia i usuwanie dzieci.
+- **Dane → Przypomnienia o terminach:** ręcznie wyświetla przypomnienie.
+- **Dane → Wstaw przykładowe dane:** dzieci, około 20 typowych rachunków i zajęć oraz historia płatności z 2 poprzednich miesięcy (z jedną zaległością). Pozwala obejrzeć program bez wpisywania czegokolwiek. Numery kont i nazwy odbiorców w przykładowych danych są zmyślone.
+
+## Uruchomienie
+
+Wymagany [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```powershell
+git clone https://github.com/IT-Buster/budzet_domowy.git
+cd budzet_domowy
+dotnet run --project BudzetDomowy
+```
+
+Plik .exe do skopiowania na inny komputer (jeden plik, bez instalowania .NET):
+
+```powershell
+dotnet publish BudzetDomowy -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
+```
+
+Baza danych tworzy się automatycznie w `Dokumenty\BudzetDomowy\budzet.db`. To zwykły plik SQLite, który można otworzyć np. w [DB Browser for SQLite](https://sqlitebrowser.org/).
+
+## Budowa projektu
+
+```
+BudzetDomowy/
+├── Program.cs              start aplikacji, kultura pl-PL, inicjalizacja bazy
+├── Models.cs               Dziecko, Zobowiazanie (stała opłata i jej cykl), Platnosc (płatność w danym miesiącu)
+├── Data/
+│   ├── Database.cs         schemat SQLite, połączenie, kopia zapasowa
+│   ├── Repo.cs             zapytania i automatyczne tworzenie płatności na kolejne miesiące
+│   └── SampleData.cs       przykładowe dane
+└── Forms/
+    ├── MainForm.cs         okno główne, menu, przypomnienie przy starcie
+    ├── PaymentsTab.cs      zakładka „Płatności miesiąca”
+    ├── ObligationsTab.cs   zakładki „Rachunki i zobowiązania” oraz „Zajęcia dzieci”
+    ├── SummaryTab.cs       zakładka „Podsumowanie roczne”
+    ├── ObligationForm.cs   dodawanie i edycja zobowiązania lub zajęć
+    ├── PaymentForm.cs      opłacanie i edycja płatności
+    ├── ChildrenForm.cs     lista dzieci
+    └── Ui.cs               wspólne elementy interfejsu, kategorie, kolory
+```
+
+### Baza danych
+
+| Tabela | Zawartość |
+|---|---|
+| `Dzieci` | imiona dzieci |
+| `Zobowiazania` | stałe opłaty: kwota (w groszach), cykl w miesiącach (0 = jednorazowo), data pierwszej i ostatniej płatności, dzień płatności, odbiorca, nr konta, dziecko, harmonogram i miejsce zajęć |
+| `Platnosci` | konkretne płatności: miesiąc, termin, kwota, czy opłacone, data zapłaty. Jedna płatność na zobowiązanie w miesiącu |
+| `Ustawienia` | m.in. ostatni miesiąc, dla którego wygenerowano płatności |
+
+Kwoty są zapisywane w groszach jako liczby całkowite, więc nie ma błędów zaokrągleń. Daty mają format `yyyy-MM-dd`.

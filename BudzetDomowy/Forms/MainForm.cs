@@ -1,0 +1,158 @@
+using System.Diagnostics;
+using System.Text;
+using BudzetDomowy.Data;
+
+namespace BudzetDomowy.Forms;
+
+public class MainForm : Form
+{
+    private readonly TabControl _tabs;
+    private readonly PaymentsTab _payments = new();
+    private readonly ObligationsTab _obligations = new(zajecia: false);
+    private readonly ObligationsTab _activities = new(zajecia: true);
+    private readonly SummaryTab _summary = new();
+
+    public MainForm()
+    {
+        Text = "Budżet domowy – rachunki, zobowiązania i zajęcia dzieci";
+        Size = new Size(1280, 760);
+        MinimumSize = new Size(900, 500);
+        StartPosition = FormStartPosition.CenterScreen;
+        Font = new Font("Segoe UI", 9.5f);
+
+        // --- menu
+        var menu = new MenuStrip();
+        var plik = new ToolStripMenuItem("&Plik");
+        plik.DropDownItems.Add("Utwórz &kopię zapasową bazy...", null, (_, _) => BackupDb());
+        plik.DropDownItems.Add("Otwórz &folder z bazą", null, (_, _) => OpenDbFolder());
+        plik.DropDownItems.Add(new ToolStripSeparator());
+        plik.DropDownItems.Add("&Zakończ", null, (_, _) => Close());
+        var dane = new ToolStripMenuItem("&Dane");
+        dane.DropDownItems.Add("&Dzieci...", null, (_, _) => { using var f = new ChildrenForm(); f.ShowDialog(this); RefreshCurrent(); });
+        dane.DropDownItems.Add("&Przypomnienia o terminach", null, (_, _) => ShowReminder(force: true));
+        dane.DropDownItems.Add(new ToolStripSeparator());
+        dane.DropDownItems.Add("Wstaw p&rzykładowe dane", null, (_, _) => InsertSampleData());
+        var pomoc = new ToolStripMenuItem("Pomo&c");
+        pomoc.DropDownItems.Add("&Jak korzystać", null, (_, _) => ShowHelp());
+        menu.Items.AddRange(new ToolStripItem[] { plik, dane, pomoc });
+        MainMenuStrip = menu;
+
+        // --- zakładki
+        _tabs = new TabControl { Dock = DockStyle.Fill, Padding = new Point(14, 5) };
+        AddTab("Płatności miesiąca", _payments);
+        AddTab("Rachunki i zobowiązania", _obligations);
+        AddTab("Zajęcia dzieci", _activities);
+        AddTab("Podsumowanie roczne", _summary);
+        _tabs.SelectedIndexChanged += (_, _) => RefreshCurrent();
+
+        // --- pasek stanu
+        var status = new StatusStrip();
+        status.Items.Add(new ToolStripStatusLabel("Baza danych: " + Database.DbPath));
+
+        Controls.Add(_tabs);
+        Controls.Add(status);
+        Controls.Add(menu);
+
+        Load += (_, _) => RefreshCurrent();
+        Shown += (_, _) => ShowReminder(force: false);
+    }
+
+    private void AddTab(string title, Control content)
+    {
+        var page = new TabPage(title) { Padding = new Padding(4) };
+        page.Controls.Add(content);
+        _tabs.TabPages.Add(page);
+    }
+
+    private void RefreshCurrent()
+    {
+        switch (_tabs.SelectedIndex)
+        {
+            case 0: _payments.RefreshData(); break;
+            case 1: _obligations.RefreshData(); break;
+            case 2: _activities.RefreshData(); break;
+            case 3: _summary.RefreshData(); break;
+        }
+    }
+
+    /// <summary>Przy starcie pokazuje płatności zaległe i te z terminem w ciągu 3 dni.</summary>
+    private void ShowReminder(bool force)
+    {
+        try
+        {
+            var list = Repo.GetNieoplacone(DateTime.Today.AddDays(3));
+            if (list.Count == 0)
+            {
+                if (force) Ui.Info(this, "Brak zaległych płatności i nic nie wymaga zapłaty w ciągu 3 dni. 👍");
+                return;
+            }
+
+            var sb = new StringBuilder();
+            var zalegle = list.Where(p => p.PoTerminie).ToList();
+            var wkrotce = list.Where(p => !p.PoTerminie).ToList();
+            if (zalegle.Count > 0)
+            {
+                sb.AppendLine("PO TERMINIE:");
+                foreach (var p in zalegle) sb.AppendLine($"  • {p.Nazwa} – {Ui.Money(p.Kwota)} (termin {Ui.Date(p.Termin)})");
+                sb.AppendLine();
+            }
+            if (wkrotce.Count > 0)
+            {
+                sb.AppendLine("DO ZAPŁATY W CIĄGU 3 DNI:");
+                foreach (var p in wkrotce) sb.AppendLine($"  • {p.Nazwa} – {Ui.Money(p.Kwota)} (termin {Ui.Date(p.Termin)})");
+                sb.AppendLine();
+            }
+            sb.Append($"Łącznie: {Ui.Money(list.Sum(p => p.Kwota))}");
+
+            MessageBox.Show(this, sb.ToString(), "Przypomnienie o płatnościach",
+                MessageBoxButtons.OK, zalegle.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+        }
+        catch (Exception ex) { Ui.Error(this, ex); }
+    }
+
+    private void InsertSampleData()
+    {
+        try
+        {
+            string msg = SampleData.DatabaseHasData()
+                ? "Baza zawiera już dane. Przykładowe dane zostaną DOPISANE do istniejących.\n\nKontynuować?"
+                : "Wstawić przykładowe dzieci, rachunki, zajęcia i historię płatności?";
+            if (!Ui.Confirm(this, msg)) return;
+            SampleData.Insert();
+            RefreshCurrent();
+            Ui.Info(this, "Przykładowe dane zostały dodane.");
+        }
+        catch (Exception ex) { Ui.Error(this, ex); }
+    }
+
+    private void BackupDb()
+    {
+        using var dlg = new SaveFileDialog
+        {
+            Filter = "Baza SQLite (*.db)|*.db",
+            FileName = $"budzet_kopia_{DateTime.Now:yyyyMMdd_HHmm}.db"
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            if (File.Exists(dlg.FileName)) File.Delete(dlg.FileName);
+            Database.Backup(dlg.FileName);
+            Ui.Info(this, "Kopia zapisana:\n" + dlg.FileName);
+        }
+        catch (Exception ex) { Ui.Error(this, ex); }
+    }
+
+    private static void OpenDbFolder() =>
+        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Database.DbPath}\"") { UseShellExecute = true });
+
+    private void ShowHelp() => Ui.Info(this,
+        "1. W zakładce „Rachunki i zobowiązania” dodaj stałe opłaty: prąd, gaz, wodę, czynsz, internet, raty, ubezpieczenia...\n" +
+        "   Ustaw kwotę, jak często się powtarza i dzień płatności.\n\n" +
+        "2. W zakładce „Zajęcia dzieci” dodaj dzieci (przycisk „Dzieci...”) i ich zajęcia z opłatami.\n\n" +
+        "3. Program sam tworzy listę płatności na każdy miesiąc. W zakładce „Płatności miesiąca”\n" +
+        "   zaznaczasz co zostało opłacone (podwójne kliknięcie). Kwotę możesz poprawić na faktyczną z rachunku.\n\n" +
+        "4. Kolory: zielony = opłacone, czerwony = po terminie, żółty = termin w ciągu 3 dni.\n" +
+        "   Przy uruchomieniu program przypomina o zaległych i zbliżających się płatnościach.\n\n" +
+        "5. „Podsumowanie roczne” pokazuje wydatki wg kategorii lub dziecka w każdym miesiącu.\n\n" +
+        "Baza danych: " + Database.DbPath + "\nRegularnie rób kopię zapasową (menu Plik).");
+}
