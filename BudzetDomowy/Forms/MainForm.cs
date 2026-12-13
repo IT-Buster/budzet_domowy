@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using BudzetDomowy.Data;
+using BudzetDomowy.Sync;
 
 namespace BudzetDomowy.Forms;
 
@@ -11,6 +12,7 @@ public class MainForm : Form
     private readonly ObligationsTab _obligations = new(zajecia: false);
     private readonly ObligationsTab _activities = new(zajecia: true);
     private readonly SummaryTab _summary = new();
+    private readonly ToolStripStatusLabel _syncStatus = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
 
     public MainForm()
     {
@@ -32,9 +34,16 @@ public class MainForm : Form
         dane.DropDownItems.Add("&Przypomnienia o terminach", null, (_, _) => ShowReminder(force: true));
         dane.DropDownItems.Add(new ToolStripSeparator());
         dane.DropDownItems.Add("Wstaw p&rzykładowe dane", null, (_, _) => InsertSampleData());
+        var synch = new ToolStripMenuItem("&Synchronizacja");
+        synch.DropDownItems.Add("Synchronizuj &teraz", null, async (_, _) =>
+        {
+            if (!SyncService.Instance.Skonfigurowana) { OpenSyncSettings(); return; }
+            await SyncService.Instance.SyncNowAsync();
+        });
+        synch.DropDownItems.Add("&Ustawienia serwera...", null, (_, _) => OpenSyncSettings());
         var pomoc = new ToolStripMenuItem("Pomo&c");
         pomoc.DropDownItems.Add("&Jak korzystać", null, (_, _) => ShowHelp());
-        menu.Items.AddRange(new ToolStripItem[] { plik, dane, pomoc });
+        menu.Items.AddRange(new ToolStripItem[] { plik, dane, synch, pomoc });
         MainMenuStrip = menu;
 
         // --- zakładki
@@ -47,7 +56,18 @@ public class MainForm : Form
 
         // --- pasek stanu
         var status = new StatusStrip();
-        status.Items.Add(new ToolStripStatusLabel("Baza danych: " + Database.DbPath));
+        status.Items.Add(_syncStatus);
+        status.Items.Add(new ToolStripStatusLabel("Baza lokalna: " + Database.DbPath) { ForeColor = Color.Gray });
+        _syncStatus.Click += (_, _) => OpenSyncSettings();
+
+        // zdarzenia synchronizacji przychodzą z wątku w tle
+        var sync = SyncService.Instance;
+        Action onStatus = () => UiThread(UpdateSyncStatus);
+        Action onData = () => UiThread(RefreshCurrent);
+        sync.StatusChanged += onStatus;
+        sync.DataChanged += onData;
+        FormClosed += (_, _) => { sync.StatusChanged -= onStatus; sync.DataChanged -= onData; };
+        UpdateSyncStatus();
 
         Controls.Add(_tabs);
         Controls.Add(status);
@@ -55,6 +75,33 @@ public class MainForm : Form
 
         Load += (_, _) => RefreshCurrent();
         Shown += (_, _) => ShowReminder(force: false);
+    }
+
+    private void UiThread(Action a)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        try { BeginInvoke(a); } catch (InvalidOperationException) { }
+    }
+
+    private void UpdateSyncStatus()
+    {
+        var s = SyncService.Instance;
+        _syncStatus.Text = s.State switch
+        {
+            SyncState.Wylaczona => "⚪ Synchronizacja wyłączona (kliknij, aby ustawić serwer)",
+            SyncState.Trwa => "🔄 " + s.StatusText,
+            SyncState.Ok => "🟢 " + s.StatusText,
+            SyncState.Offline => "🟠 " + s.StatusText,
+            _ => "🔴 " + s.StatusText
+        };
+    }
+
+    private void OpenSyncSettings()
+    {
+        using var f = new SyncSettingsForm();
+        f.ShowDialog(this);
+        UpdateSyncStatus();
+        RefreshCurrent();
     }
 
     private void AddTab(string title, Control content)

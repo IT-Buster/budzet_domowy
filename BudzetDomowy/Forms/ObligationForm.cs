@@ -62,7 +62,7 @@ public class ObligationForm : Form
         Row("Kategoria:", _cmbKat);
 
         _cmbDziecko = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
-        _cmbDziecko.Items.Add(new Dziecko { Id = 0, Imie = zajecia ? "(wybierz dziecko)" : "(nie dotyczy)" });
+        _cmbDziecko.Items.Add(new Dziecko { Id = "", Imie = zajecia ? "(wybierz dziecko)" : "(nie dotyczy)" });
         foreach (var d in Repo.GetDzieci()) _cmbDziecko.Items.Add(d);
         _cmbDziecko.SelectedIndex = Math.Max(0, _cmbDziecko.Items.Cast<Dziecko>().ToList().FindIndex(d => d.Id == Result.DzieckoId));
         var dzieckoPanel = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
@@ -162,7 +162,7 @@ public class ObligationForm : Form
     {
         using var f = new ChildrenForm();
         f.ShowDialog(this);
-        int? sel = (_cmbDziecko.SelectedItem as Dziecko)?.Id;
+        string? sel = (_cmbDziecko.SelectedItem as Dziecko)?.Id;
         var first = (Dziecko)_cmbDziecko.Items[0]!;
         _cmbDziecko.Items.Clear();
         _cmbDziecko.Items.Add(first);
@@ -189,7 +189,7 @@ public class ObligationForm : Form
             return;
         }
         var dziecko = _cmbDziecko.SelectedItem as Dziecko;
-        if (_zajecia && (dziecko == null || dziecko.Id == 0) &&
+        if (_zajecia && (dziecko == null || dziecko.Id == "") &&
             !Ui.Confirm(this, "Nie wybrano dziecka. Zapisać mimo to?")) return;
         if (Cykl != 0 && _chkKoniec.Checked && _dtKoniec.Value.Date < _dtStart.Value.Date)
         {
@@ -199,7 +199,7 @@ public class ObligationForm : Form
 
         Result.Nazwa = _txtNazwa.Text.Trim();
         Result.Kategoria = _cmbKat.Text.Trim();
-        Result.DzieckoId = dziecko is { Id: > 0 } ? dziecko.Id : null;
+        Result.DzieckoId = dziecko is { Id.Length: > 0 } ? dziecko.Id : null;
         Result.Harmonogram = _txtHarm?.Text ?? Result.Harmonogram;
         Result.Miejsce = _txtMiejsce?.Text ?? Result.Miejsce;
         Result.Kwota = _numKwota.Value;

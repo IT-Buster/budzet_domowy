@@ -10,12 +10,12 @@
     <AssemblyName>BudzetDomowy</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
-    <Version>0.0.1</Version>
+    <Version>0.1.0</Version>
     <Product>Budżet domowy</Product>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.*" />
+    <ProjectReference Include="..\BudzetDomowy.Core\BudzetDomowy.Core.csproj" />
   </ItemGroup>
 
 </Project>

@@ -2,45 +2,22 @@ using System.Globalization;
 
 namespace BudzetDomowy.Forms;
 
-public record CyklItem(int CoIle, string Nazwa)
-{
-    public override string ToString() => Nazwa;
-}
-
 /// <summary>Wspólne elementy interfejsu.</summary>
 internal static class Ui
 {
-    public const string KatZajecia = "Zajęcia dzieci";
-
-    public static readonly string[] Kategorie =
-    {
-        "Prąd", "Gaz", "Woda i ścieki", "Ogrzewanie", "Czynsz / administracja", "Wywóz śmieci",
-        "Internet / TV / telefon", "Kredyt / pożyczka", "Ubezpieczenie", "Abonamenty",
-        "Szkoła / przedszkole", "Podatki i opłaty", "Inne"
-    };
-
-    public static readonly CyklItem[] Cykle =
-    {
-        new(1, "Co miesiąc"), new(2, "Co 2 miesiące"), new(3, "Kwartalnie"),
-        new(6, "Co pół roku"), new(12, "Raz w roku"), new(0, "Jednorazowo")
-    };
+    public const string KatZajecia = Slowniki.KatZajecia;
+    public static string[] Kategorie => Slowniki.Kategorie;
+    public static CyklItem[] Cykle => Slowniki.Cykle;
 
     public static readonly Color KolorOplacone = Color.FromArgb(220, 245, 220);
     public static readonly Color KolorPoTerminie = Color.FromArgb(255, 205, 205);
     public static readonly Color KolorWkrotce = Color.FromArgb(255, 238, 190);
     public static readonly Color KolorNieaktywne = Color.FromArgb(235, 235, 235);
 
-    public static string Cykl(int n) => Cykle.FirstOrDefault(c => c.CoIle == n)?.Nazwa ?? $"Co {n} mies.";
-
-    public static string Money(decimal d) => d.ToString("N2", CultureInfo.CurrentCulture) + " zł";
-
-    public static string Date(DateTime? d) => d?.ToString("dd.MM.yyyy") ?? "";
-
-    public static string MonthName(int rok, int miesiac)
-    {
-        string s = new DateTime(rok, miesiac, 1).ToString("MMMM yyyy", CultureInfo.CurrentCulture);
-        return char.ToUpper(s[0]) + s[1..];
-    }
+    public static string Cykl(int n) => Slowniki.Cykl(n);
+    public static string Money(decimal d) => Slowniki.Money(d);
+    public static string Date(DateTime? d) => Slowniki.Date(d);
+    public static string MonthName(int rok, int miesiac) => Slowniki.MonthName(rok, miesiac);
 
     public static DataGridView Grid()
     {

@@ -1,13 +1,15 @@
 using System.Globalization;
 using BudzetDomowy.Data;
 using BudzetDomowy.Forms;
+using BudzetDomowy.Sync;
 
 namespace BudzetDomowy;
 
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    /// <param name="args">opcjonalnie: --baza &lt;ścieżka do pliku .db&gt; (np. do testów na kopii)</param>
+    private static void Main(string[] args)
     {
         var culture = new CultureInfo("pl-PL");
         CultureInfo.DefaultThreadCurrentCulture = culture;
@@ -19,7 +21,8 @@ internal static class Program
 
         try
         {
-            Database.Initialize();
+            int i = Array.IndexOf(args, "--baza");
+            Database.Initialize(i >= 0 && i + 1 < args.Length ? Path.GetFullPath(args[i + 1]) : null);
             Repo.EnsureGenerated(Repo.CurrentYm + 1);
         }
         catch (Exception ex)
@@ -29,6 +32,7 @@ internal static class Program
             return;
         }
 
+        SyncService.Instance.Start();
         Application.Run(new MainForm());
     }
 }

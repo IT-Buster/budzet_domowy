@@ -1,6 +1,8 @@
 # Budżet domowy
 
-Aplikacja okienkowa dla Windows do pilnowania stałych opłat w domu: rachunków za media, czynszu, rat, ubezpieczeń, abonamentów oraz opłat za zajęcia dzieci. Napisana w C# (WinForms, .NET 10), dane trzyma w lokalnej bazie SQLite.
+Aplikacja do pilnowania stałych opłat w domu: rachunków za media, czynszu, rat, ubezpieczeń, abonamentów oraz opłat za zajęcia dzieci. Działa na **Windows** (WinForms) i na **Androidzie** (.NET MAUI, plik APK). Obie wersje mają wspólne dane, synchronizowane przez mały serwer w Cloudflare.
+
+Każde urządzenie trzyma pełną kopię danych w lokalnej bazie SQLite, więc wszystko działa także bez internetu. Zmiany wymieniane są z serwerem zaraz po zapisie, co 2 minuty i przy uruchomieniu, a na telefonie także po powrocie do aplikacji.
 
 Najważniejsze, co robi: na każdy miesiąc sama tworzy listę płatności do zrobienia, pokazuje co jest opłacone, co się zbliża, a co jest po terminie.
 
@@ -55,6 +57,18 @@ Tabela: miesiące × kategorie albo miesiące × dzieci. Pokazuje kwoty zaplanow
 
 ![Podsumowanie roczne](docs/screenshots/04_podsumowanie_roczne.png)
 
+### Synchronizacja
+
+- **Windows:** menu **Synchronizacja → Ustawienia serwera**: adres serwera i klucz dostępu. Stan widać na pasku na dole okna (🟢 zsynchronizowano, 🟠 brak internetu, zmiany czekają, 🔴 błąd, np. zły klucz). Kliknięcie paska otwiera ustawienia.
+- **Android:** zakładka **Więcej**: ten sam adres i klucz. Stan widać na pasku u góry każdego ekranu. Dotknięcie paska albo pociągnięcie listy w dół synchronizuje od razu.
+- Konflikty (ta sama rzecz zmieniona na dwóch urządzeniach bez internetu): wygrywa późniejsza zmiana, a oznaczenie płatności jako opłaconej nigdy nie zostanie cofnięte przez automatycznie przeliczoną płatność.
+
+Jak założyć serwer w Cloudflare: [server/README.md](server/README.md).
+
+### Aplikacja na Androida
+
+Zakładki: **Płatności** (miesiąc, ◀ ▶, „Nieopłacone” w menu u góry, dotknięcie pozycji otwiera opłacanie z poprawą kwoty i kopiowaniem numeru konta), **Rachunki**, **Zajęcia**, **Więcej** (synchronizacja, dzieci, podsumowanie roczne). Kolory jak w wersji Windows.
+
 ### Menu
 
 - **Plik → Utwórz kopię zapasową bazy:** zapisuje kopię pliku bazy w wybranym miejscu.
@@ -79,18 +93,38 @@ Plik .exe do skopiowania na inny komputer (jeden plik, bez instalowania .NET):
 dotnet publish BudzetDomowy -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
 ```
 
-Baza danych tworzy się automatycznie w `Dokumenty\BudzetDomowy\budzet.db`. To zwykły plik SQLite, który można otworzyć np. w [DB Browser for SQLite](https://sqlitebrowser.org/).
+Baza danych tworzy się automatycznie w `Dokumenty\BudzetDomowy\budzet.db`. To zwykły plik SQLite, który można otworzyć np. w [DB Browser for SQLite](https://sqlitebrowser.org/). Baza z wersji 0.0.1 jest przy pierwszym uruchomieniu przenoszona do nowego formatu automatycznie, a obok zostaje jej kopia (`budzet.db.przed-migracja-*.bak`).
+
+### Android (APK)
+
+Potrzebne: moduł .NET dla Androida (`dotnet workload install maui-android`), JDK 21 i Android SDK (np. z Android Studio).
+
+```powershell
+dotnet publish BudzetDomowy.Mobile -f net10.0-android -c Release -o publish/android
+```
+
+Powstanie plik `publish/android/pl.waw.bk.budzet-Signed.apk`. Skopiuj go na telefon i zainstaluj (Android zapyta o zgodę na instalację z nieznanego źródła). Na telefonie baza jest w prywatnym katalogu aplikacji.
 
 ## Budowa projektu
 
 ```
-BudzetDomowy/
-├── Program.cs              start aplikacji, kultura pl-PL, inicjalizacja bazy
+BudzetDomowy.Core/          wspólne dla Windows i Androida
 ├── Models.cs               Dziecko, Zobowiazanie (stała opłata i jej cykl), Platnosc (płatność w danym miesiącu)
+├── Slowniki.cs             kategorie, cykle, formatowanie kwot i dat
 ├── Data/
-│   ├── Database.cs         schemat SQLite, połączenie, kopia zapasowa
+│   ├── Database.cs         schemat lokalnej bazy SQLite, migracja z 0.0.1, kopia zapasowa
 │   ├── Repo.cs             zapytania i automatyczne tworzenie płatności na kolejne miesiące
 │   └── SampleData.cs       przykładowe dane
+└── Sync/SyncService.cs     synchronizacja z serwerem (w tle, offline-first)
+
+BudzetDomowy.Mobile/        aplikacja na Androida (.NET MAUI)
+├── Pages/                  płatności, opłacanie, rachunki/zajęcia, edycja, podsumowanie, ustawienia
+└── Platforms/Android/      manifest, aktywność
+
+server/                     Cloudflare Worker + D1 (TypeScript), opis w server/README.md
+
+BudzetDomowy/               aplikacja Windows (WinForms)
+├── Program.cs              start aplikacji, kultura pl-PL, inicjalizacja bazy i synchronizacji
 └── Forms/
     ├── MainForm.cs         okno główne, menu, przypomnienie przy starcie
     ├── PaymentsTab.cs      zakładka „Płatności miesiąca”
@@ -99,6 +133,7 @@ BudzetDomowy/
     ├── ObligationForm.cs   dodawanie i edycja zobowiązania lub zajęć
     ├── PaymentForm.cs      opłacanie i edycja płatności
     ├── ChildrenForm.cs     lista dzieci
+    ├── SyncSettingsForm.cs adres serwera i klucz dostępu
     └── Ui.cs               wspólne elementy interfejsu, kategorie, kolory
 ```
 
@@ -108,7 +143,9 @@ BudzetDomowy/
 |---|---|
 | `Dzieci` | imiona dzieci |
 | `Zobowiazania` | stałe opłaty: kwota (w groszach), cykl w miesiącach (0 = jednorazowo), data pierwszej i ostatniej płatności, dzień płatności, odbiorca, nr konta, dziecko, harmonogram i miejsce zajęć |
-| `Platnosci` | konkretne płatności: miesiąc, termin, kwota, czy opłacone, data zapłaty. Jedna płatność na zobowiązanie w miesiącu |
-| `Ustawienia` | m.in. ostatni miesiąc, dla którego wygenerowano płatności |
+| `Platnosci` | konkretne płatności: miesiąc, termin, kwota, czy opłacone, data zapłaty. Jedna płatność na zobowiązanie w miesiącu, identyfikator `{zobowiązanie}:{rrrr-mm}` |
+| `Ustawienia` | ostatni miesiąc, dla którego wygenerowano płatności, adres serwera, klucz, kursor synchronizacji |
+
+Identyfikatory to GUID-y, więc dwa urządzenia nie nadadzą tego samego numeru. Każda tabela ma też kolumny synchronizacji: `Zmieniono` (czas zmiany), `Usuniete` (usunięcie tylko oznacza wiersz) i `DoWyslania` (zmiana czeka na wysłanie).
 
 Kwoty są zapisywane w groszach jako liczby całkowite, więc nie ma błędów zaokrągleń. Daty mają format `yyyy-MM-dd`.

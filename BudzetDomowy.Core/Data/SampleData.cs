@@ -9,7 +9,7 @@ public static class SampleData
     {
         using var c = Database.Open();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT (SELECT COUNT(*) FROM Zobowiazania) + (SELECT COUNT(*) FROM Dzieci)";
+        cmd.CommandText = "SELECT (SELECT COUNT(*) FROM Zobowiazania WHERE Usuniete=0) + (SELECT COUNT(*) FROM Dzieci WHERE Usuniete=0)";
         return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
     }
 
@@ -23,11 +23,8 @@ public static class SampleData
             return new DateTime(b.Year, b.Month, Math.Min(day, DateTime.DaysInMonth(b.Year, b.Month)));
         }
 
-        Repo.AddDziecko("Ola");
-        Repo.AddDziecko("Kuba");
-        var dzieci = Repo.GetDzieci();
-        int ola = dzieci.First(d => d.Imie == "Ola").Id;
-        int kuba = dzieci.First(d => d.Imie == "Kuba").Id;
+        string ola = Repo.AddDziecko("Ola");
+        string kuba = Repo.AddDziecko("Kuba");
 
         var lista = new List<Zobowiazanie>
         {
@@ -63,14 +60,14 @@ public static class SampleData
     }
 
     private static Zobowiazanie Z(string nazwa, string kat, decimal kwota, int coIle, DateTime start, string odbiorca, string konto,
-        int? dziecko = null, DateTime? koniec = null, string uwagi = "") => new()
+        string? dziecko = null, DateTime? koniec = null, string uwagi = "") => new()
     {
         Nazwa = nazwa, Kategoria = kat, Kwota = kwota, CoIleMiesiecy = coIle, DataStartu = start,
         DzienPlatnosci = start.Day, Odbiorca = odbiorca, NrKonta = konto, DzieckoId = dziecko,
         DataKonca = koniec, Uwagi = uwagi
     };
 
-    private static Zobowiazanie Zaj(string nazwa, int dziecko, decimal kwota, int coIle, DateTime start, string kiedy,
+    private static Zobowiazanie Zaj(string nazwa, string dziecko, decimal kwota, int coIle, DateTime start, string kiedy,
         string miejsce, string odbiorca, string konto, string uwagi = "")
     {
         var z = Z(nazwa, "Zajęcia dzieci", kwota, coIle, start, odbiorca, konto, dziecko, KoniecRokuSzkolnego(), uwagi);
@@ -93,6 +90,7 @@ public static class SampleData
     {
         var rnd = new Random(2026);
         string D(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        long ts = Database.NowMs();
         string[] zmienne = { "Prąd", "Gaz", "Woda i ścieki" };
 
         using var c = Database.Open();
@@ -114,14 +112,17 @@ public static class SampleData
                 using var cmd = c.CreateCommand();
                 cmd.Transaction = tx;
                 cmd.CommandText = """
-                    INSERT OR IGNORE INTO Platnosci (ZobowiazanieId, Rok, Miesiac, Termin, KwotaGr, Oplacone, DataZaplaty)
-                    VALUES ($z, $r, $m, $t, $k, $o, $dz)
+                    INSERT OR IGNORE INTO Platnosci (Id, ZobowiazanieId, Rok, Miesiac, Termin, KwotaGr, Oplacone, DataZaplaty,
+                        Auto, Zmieniono, DoWyslania)
+                    VALUES ($id, $z, $r, $m, $t, $k, $o, $dz, 0, $ts, 1)
                     """;
+                cmd.Parameters.AddWithValue("$id", Platnosc.MakeId(z.Id, mies.Year, mies.Month));
+                cmd.Parameters.AddWithValue("$ts", ts);
                 cmd.Parameters.AddWithValue("$z", z.Id);
                 cmd.Parameters.AddWithValue("$r", mies.Year);
                 cmd.Parameters.AddWithValue("$m", mies.Month);
                 cmd.Parameters.AddWithValue("$t", D(termin));
-                cmd.Parameters.AddWithValue("$k", (long)(kwota * 100));
+                cmd.Parameters.AddWithValue("$k", Repo.Gr(kwota));
                 cmd.Parameters.AddWithValue("$o", zalegla ? 0 : 1);
                 cmd.Parameters.AddWithValue("$dz", zalegla ? DBNull.Value : D(termin.AddDays(-rnd.Next(0, 4))));
                 cmd.ExecuteNonQuery();
@@ -133,16 +134,18 @@ public static class SampleData
         {
             cmd.Transaction = tx;
             cmd.CommandText = """
-                UPDATE Platnosci SET Oplacone = 1, DataZaplaty = $d
-                WHERE Rok = $r AND Miesiac = $m
-                  AND ZobowiazanieId IN (SELECT Id FROM Zobowiazania WHERE Nazwa IN ('Kredyt hipoteczny', 'Przedszkole – Kuba', 'Basen'))
+                UPDATE Platnosci SET Oplacone = 1, DataZaplaty = $d, Auto = 0, Zmieniono = $ts, DoWyslania = 1
+                WHERE Rok = $r AND Miesiac = $m AND Usuniete = 0
+                  AND ZobowiazanieId IN (SELECT Id FROM Zobowiazania WHERE Usuniete = 0 AND Nazwa IN ('Kredyt hipoteczny', 'Przedszkole – Kuba', 'Basen'))
                 """;
             cmd.Parameters.AddWithValue("$d", D(today));
+            cmd.Parameters.AddWithValue("$ts", ts);
             cmd.Parameters.AddWithValue("$r", today.Year);
             cmd.Parameters.AddWithValue("$m", today.Month);
             cmd.ExecuteNonQuery();
         }
 
         tx.Commit();
+        Repo.RaiseChanged();
     }
 }
