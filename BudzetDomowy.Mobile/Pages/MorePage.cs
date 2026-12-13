@@ -17,7 +17,7 @@ public class MorePage : ContentPage
         BackgroundColor = Theme.Tlo;
         var sync = SyncService.Instance;
 
-        _url = new Entry { Text = sync.Url, Placeholder = "https://budzet.bekapeka.org", Keyboard = Keyboard.Url };
+        _url = new Entry { Text = sync.Url, Placeholder = "https://twoj-serwer.workers.dev", Keyboard = Keyboard.Url };
         _klucz = new Entry { Text = sync.Klucz, IsPassword = true, Placeholder = "klucz dostępu" };
 
         Content = new ScrollView

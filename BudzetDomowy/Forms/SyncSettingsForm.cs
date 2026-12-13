@@ -27,7 +27,7 @@ public class SyncSettingsForm : Form
         };
 
         var l1 = new Label { Text = "Adres serwera:", Location = new Point(12, 64), AutoSize = true };
-        _txtUrl = new TextBox { Location = new Point(130, 60), Width = 378, Text = sync.Url, PlaceholderText = "https://budzet.bekapeka.org" };
+        _txtUrl = new TextBox { Location = new Point(130, 60), Width = 378, Text = sync.Url, PlaceholderText = "https://twoj-serwer.workers.dev" };
 
         var l2 = new Label { Text = "Klucz dostępu:", Location = new Point(12, 98), AutoSize = true };
         _txtKlucz = new TextBox { Location = new Point(130, 94), Width = 300, Text = sync.Klucz, UseSystemPasswordChar = true };
