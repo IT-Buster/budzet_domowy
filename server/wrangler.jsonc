@@ -4,6 +4,9 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
+  // Strona o projekcie (public/index.html + zrzuty). Pliki statyczne serwuje Cloudflare,
+  // a /api/* zawsze trafia do Workera.
+  "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
   "d1_databases": [
     {
       "binding": "DB",

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Budżet domowy</title>
+<meta name="description" content="Prosta aplikacja do pilnowania stałych opłat w domu: rachunków, rat, abonamentów i zajęć dzieci. Windows i Android, działa bez internetu.">
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1f2328; --muted: #5d636b; --line: #e4e1da;
+    --accent: #2f6b4f; --accent-fg: #fff; --card: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #16181b; --fg: #e8e6e1; --muted: #a2a7ae; --line: #2c3035;
+            --accent: #7cc4a0; --accent-fg: #10231a; --card: #1d2024; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 22px 40px; }
+  h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
+  h2 { font-size: 1.15rem; margin: 44px 0 10px; }
+  p.lead { font-size: 1.15rem; color: var(--muted); margin: 0 0 28px; }
+  ul { padding-left: 1.2em; margin: 0; }
+  li { margin: 6px 0; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 10px; }
+  .btn { display: inline-block; padding: 11px 20px; border-radius: 8px; text-decoration: none;
+         font-weight: 600; border: 1px solid var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); }
+  .btn.secondary { color: var(--accent); }
+  .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .note { font-size: 0.92rem; color: var(--muted); margin: 0; }
+  .shots { display: flex; gap: 18px; align-items: flex-start; margin-top: 8px; }
+  .shots figure { margin: 0; }
+  .shots img { display: block; width: 100%; height: auto; border: 1px solid var(--line);
+               border-radius: 8px; background: var(--card); }
+  .shots .win { flex: 3; }
+  .shots .and { flex: 1; max-width: 180px; }
+  figcaption { font-size: 0.85rem; color: var(--muted); margin-top: 6px; }
+  footer { border-top: 1px solid var(--line); margin-top: 52px; padding-top: 16px;
+           font-size: 0.9rem; color: var(--muted); }
+  a { color: var(--accent); }
+  @media (max-width: 560px) {
+    main { padding-top: 36px; }
+    h1 { font-size: 1.7rem; }
+    .shots { flex-direction: column; }
+    .shots .and { max-width: 220px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Budżet domowy</h1>
+  <p class="lead">Mała aplikacja, która pilnuje stałych opłat w domu: rachunków, czynszu, rat, ubezpieczeń, abonamentów i zajęć dzieci. Co miesiąc sama przygotowuje listę płatności i pokazuje, co jest opłacone, co się zbliża, a co jest po terminie.</p>
+
+  <div class="buttons">
+    <a class="btn primary" href="https://github.com/IT-Buster/budzet_domowy/releases/latest">Pobierz aplikację</a>
+    <a class="btn secondary" href="https://github.com/IT-Buster/budzet_domowy">Kod źródłowy na GitHubie</a>
+  </div>
+  <p class="note">Na stronie wydania są dwa pliki: <strong>.exe</strong> dla Windows i <strong>.apk</strong> dla Androida. Instalując APK, trzeba zezwolić telefonowi na instalację spoza Sklepu Play.</p>
+
+  <h2>Co potrafi</h2>
+  <ul>
+    <li>Stałe opłaty wpisujesz raz: kwota, cykl (co miesiąc, kwartalnie, raz w roku…), dzień płatności i numer konta.</li>
+    <li>Płatności na kolejne miesiące tworzą się same, a pominięte miesiące są uzupełniane.</li>
+    <li>Kolory od razu mówią, co jest zapłacone, co trzeba zapłacić w ciągu 3 dni i co jest po terminie.</li>
+    <li>Osobna zakładka na zajęcia dodatkowe dzieci, z harmonogramem i opłatami.</li>
+    <li>Podsumowanie roczne i średni koszt miesięczny.</li>
+  </ul>
+
+  <h2>Windows i Android, ze wspólnymi danymi</h2>
+  <p>Każde urządzenie trzyma pełną kopię danych, więc aplikacja działa także bez internetu. Gdy połączenie jest dostępne, zmiany synchronizują się przez ten serwer, więc to, co odznaczysz na telefonie, widać też na komputerze.</p>
+
+  <div class="shots">
+    <figure class="win">
+      <img src="/img/windows.png" width="1266" height="753" alt="Okno aplikacji na Windows: lista płatności w miesiącu, oznaczona kolorami" loading="lazy">
+      <figcaption>Windows</figcaption>
+    </figure>
+    <figure class="and">
+      <img src="/img/android.png" width="540" height="1200" alt="Aplikacja na Androidzie: lista płatności w miesiącu" loading="lazy">
+      <figcaption>Android</figcaption>
+    </figure>
+  </div>
+
+  <footer>Projekt domowy · <a href="https://github.com/IT-Buster/budzet_domowy">github.com/IT-Buster/budzet_domowy</a></footer>
+</main>
+</body>
+</html>
