@@ -75,10 +75,10 @@ public class ObligationsTab : UserControl
     private void LoadChildrenFilter()
     {
         if (_cmbDziecko == null) return;
-        int? sel = (_cmbDziecko.SelectedItem as Dziecko)?.Id;
+        string? sel = (_cmbDziecko.SelectedItem as Dziecko)?.Id;
         _cmbDziecko.BeginUpdate();
         _cmbDziecko.Items.Clear();
-        _cmbDziecko.Items.Add(new Dziecko { Id = 0, Imie = "(wszystkie)" });
+        _cmbDziecko.Items.Add(new Dziecko { Id = "", Imie = "(wszystkie)" });
         foreach (var d in Repo.GetDzieci()) _cmbDziecko.Items.Add(d);
         _cmbDziecko.EndUpdate();
         int idx = _cmbDziecko.Items.Cast<Dziecko>().ToList().FindIndex(d => d.Id == sel);
@@ -89,13 +89,13 @@ public class ObligationsTab : UserControl
     {
         try
         {
-            int? keepId = Selected?.Id;
-            var dzieckoId = (_cmbDziecko?.SelectedItem as Dziecko)?.Id ?? 0;
+            string? keepId = Selected?.Id;
+            var dzieckoId = (_cmbDziecko?.SelectedItem as Dziecko)?.Id ?? "";
 
             var list = Repo.GetZobowiazania()
                 .Where(z => (z.Kategoria == Ui.KatZajecia) == _zajecia)
                 .Where(z => _chkInactive.Checked || z.Aktywne)
-                .Where(z => dzieckoId == 0 || z.DzieckoId == dzieckoId)
+                .Where(z => dzieckoId == "" || z.DzieckoId == dzieckoId)
                 .ToList();
 
             _grid.Rows.Clear();

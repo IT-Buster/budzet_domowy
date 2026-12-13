@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "budzet-domowy",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Strona o projekcie (public/index.html + zrzuty). Pliki statyczne serwuje Cloudflare,
+  // a /api/* zawsze trafia do Workera.
+  "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "budzet",
+      // baza w regionie EEUR, utworzona: npx wrangler d1 create budzet --location eeur
+      "database_id": "57f91831-4dbc-4cd0-8aa9-48c8e7d07724"
+    }
+  ],
+  // Własny adres: rekord DNS i certyfikat HTTPS zakłada Cloudflare przy `npm run deploy`.
+  // Strefa bekapeka.org musi być na tym samym koncie Cloudflare. Adres *.workers.dev też działa.
+  "routes": [{ "pattern": "budzet.bekapeka.org", "custom_domain": true }]
+}

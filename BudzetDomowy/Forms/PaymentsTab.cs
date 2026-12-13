@@ -104,7 +104,7 @@ public class PaymentsTab : UserControl
         try
         {
             Repo.EnsureGenerated(_ym); // planowanie przyszłych miesięcy
-            int? keepId = Selected?.Id;
+            string? keepId = Selected?.Id;
             var (rok, mies) = Repo.FromYm(_ym);
             bool all = _chkAll.Checked;
             var list = all ? Repo.GetNieoplacone() : Repo.GetPlatnosciMiesiaca(rok, mies);

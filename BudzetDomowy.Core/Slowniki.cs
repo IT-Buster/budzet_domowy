@@ -1,0 +1,41 @@
+using System.Globalization;
+
+namespace BudzetDomowy;
+
+public record CyklItem(int CoIle, string Nazwa)
+{
+    public override string ToString() => Nazwa;
+}
+
+/// <summary>Kategorie, cykle płatności i formatowanie – wspólne dla Windows i Androida.</summary>
+public static class Slowniki
+{
+    public const string KatZajecia = "Zajęcia dzieci";
+
+    public static readonly string[] Kategorie =
+    {
+        "Prąd", "Gaz", "Woda i ścieki", "Ogrzewanie", "Czynsz / administracja", "Wywóz śmieci",
+        "Internet / TV / telefon", "Kredyt / pożyczka", "Ubezpieczenie", "Abonamenty",
+        "Szkoła / przedszkole", "Podatki i opłaty", "Inne"
+    };
+
+    public static readonly CyklItem[] Cykle =
+    {
+        new(1, "Co miesiąc"), new(2, "Co 2 miesiące"), new(3, "Kwartalnie"),
+        new(6, "Co pół roku"), new(12, "Raz w roku"), new(0, "Jednorazowo")
+    };
+
+    private static readonly CultureInfo Pl = new("pl-PL");
+
+    public static string Cykl(int n) => Cykle.FirstOrDefault(c => c.CoIle == n)?.Nazwa ?? $"Co {n} mies.";
+
+    public static string Money(decimal d) => d.ToString("N2", Pl) + " zł";
+
+    public static string Date(DateTime? d) => d?.ToString("dd.MM.yyyy") ?? "";
+
+    public static string MonthName(int rok, int miesiac)
+    {
+        string s = new DateTime(rok, miesiac, 1).ToString("MMMM yyyy", Pl);
+        return char.ToUpper(s[0]) + s[1..];
+    }
+}

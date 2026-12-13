@@ -2,7 +2,8 @@ namespace BudzetDomowy;
 
 public class Dziecko
 {
-    public int Id { get; set; }
+    /// <summary>GUID; pusty = jeszcze niezapisane.</summary>
+    public string Id { get; set; } = "";
     public string Imie { get; set; } = "";
     public override string ToString() => Imie;
 }
@@ -10,7 +11,8 @@ public class Dziecko
 /// <summary>Stałe zobowiązanie: rachunek za media, rata, abonament, opłata za zajęcia dziecka itp.</summary>
 public class Zobowiazanie
 {
-    public int Id { get; set; }
+    /// <summary>GUID; pusty = nowe zobowiązanie.</summary>
+    public string Id { get; set; } = "";
     public string Nazwa { get; set; } = "";
     public string Kategoria { get; set; } = "";
     public decimal Kwota { get; set; }
@@ -22,12 +24,14 @@ public class Zobowiazanie
     public DateTime? DataKonca { get; set; }
     public string Odbiorca { get; set; } = "";
     public string NrKonta { get; set; } = "";
-    public int? DzieckoId { get; set; }
+    public string? DzieckoId { get; set; }
     public string DzieckoImie { get; set; } = "";
     public string Miejsce { get; set; } = "";
     public string Harmonogram { get; set; } = "";
     public bool Aktywne { get; set; } = true;
     public string Uwagi { get; set; } = "";
+    /// <summary>Czas ostatniej zmiany (ms od 1970 UTC) – potrzebny przy synchronizacji.</summary>
+    public long Zmieniono { get; set; }
 
     public Zobowiazanie Clone() => (Zobowiazanie)MemberwiseClone();
 
@@ -55,8 +59,9 @@ public class Zobowiazanie
 /// <summary>Konkretna płatność do wykonania w danym miesiącu.</summary>
 public class Platnosc
 {
-    public int Id { get; set; }
-    public int ZobowiazanieId { get; set; }
+    /// <summary>Stały identyfikator „{ZobowiazanieId}:{rrrr-mm}”, ten sam na każdym urządzeniu.</summary>
+    public string Id { get; set; } = "";
+    public string ZobowiazanieId { get; set; } = "";
     public int Rok { get; set; }
     public int Miesiac { get; set; }
     public DateTime Termin { get; set; }
@@ -76,6 +81,8 @@ public class Platnosc
 
     public bool PoTerminie => !Oplacone && Termin.Date < DateTime.Today;
     public bool Wkrotce => !Oplacone && !PoTerminie && Termin.Date <= DateTime.Today.AddDays(3);
+
+    public static string MakeId(string zobowiazanieId, int rok, int miesiac) => $"{zobowiazanieId}:{rok:0000}-{miesiac:00}";
 }
 
 public record PodsumowanieWiersz(string Grupa, int Miesiac, decimal Zaplanowane, decimal Zaplacone);
