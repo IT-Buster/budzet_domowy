@@ -86,3 +86,43 @@ public class Platnosc
 }
 
 public record PodsumowanieWiersz(string Grupa, int Miesiac, decimal Zaplanowane, decimal Zaplacone);
+
+/// <summary>Operacja z wyciągu bankowego (zakup, przelew, wpływ…).</summary>
+public class Operacja
+{
+    /// <summary>Stały identyfikator liczony z treści operacji – ten sam przy ponownym imporcie, więc nic się nie dubluje.</summary>
+    public string Id { get; set; } = "";
+    public string Bank { get; set; } = "";
+    /// <summary>Numer własnego rachunku, z którego pochodzi wyciąg.</summary>
+    public string Rachunek { get; set; } = "";
+    public DateTime DataOperacji { get; set; }
+    public DateTime? DataKsiegowania { get; set; }
+    /// <summary>Rodzaj operacji wg banku, np. „Operacja kartą”, „BLIK ZAKUP NFC”, „Przelew krajowy”.</summary>
+    public string Rodzaj { get; set; } = "";
+    /// <summary>Ujemna = wydatek, dodatnia = wpływ.</summary>
+    public decimal Kwota { get; set; }
+    public string Kontrahent { get; set; } = "";
+    public string NrKonta { get; set; } = "";
+    public string Tytul { get; set; } = "";
+    public string Kategoria { get; set; } = "";
+    /// <summary>Płatność z listy rachunków opłacona tą operacją (albo pusty).</summary>
+    public string? PlatnoscId { get; set; }
+
+    /// <summary>Krótki opis do list: przy przelewach odbiorca (i tytuł), przy zakupach sklep z tytułu.</summary>
+    public string Opis
+    {
+        get
+        {
+            string kto = Kontrahent.Split('|')[0].Trim();
+            bool przelew = Rodzaj.Contains("przelew", StringComparison.OrdinalIgnoreCase) || Rodzaj.Contains("P2P", StringComparison.OrdinalIgnoreCase);
+            if (przelew && kto.Length > 0 && !kto.Contains("VeloBank", StringComparison.OrdinalIgnoreCase))
+                return Tytul.Length > 0 && !Tytul.StartsWith("PRZELEW ŚRODKÓW", StringComparison.OrdinalIgnoreCase) ? $"{kto} – {Tytul}" : kto;
+            return Tytul.Length > 0 ? Tytul : kto;
+        }
+    }
+
+    public bool Wydatek => Kwota < 0;
+}
+
+/// <summary>Suma operacji w jednej kategorii.</summary>
+public record KategoriaSuma(string Kategoria, decimal Suma, int Liczba);

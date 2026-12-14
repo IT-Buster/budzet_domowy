@@ -12,11 +12,12 @@ public class MainForm : Form
     private readonly ObligationsTab _obligations = new(zajecia: false);
     private readonly ObligationsTab _activities = new(zajecia: true);
     private readonly SummaryTab _summary = new();
+    private readonly ExpensesTab _expenses = new();
     private readonly ToolStripStatusLabel _syncStatus = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
 
-    public MainForm()
+    public MainForm(bool poAktualizacji = false)
     {
-        Text = "Budżet domowy – rachunki, zobowiązania i zajęcia dzieci";
+        Text = $"Budżet domowy {UpdateForm.Obecna} – rachunki, zobowiązania i zajęcia dzieci";
         Size = new Size(1280, 760);
         MinimumSize = new Size(900, 500);
         StartPosition = FormStartPosition.CenterScreen;
@@ -32,6 +33,13 @@ public class MainForm : Form
         var dane = new ToolStripMenuItem("&Dane");
         dane.DropDownItems.Add("&Dzieci...", null, (_, _) => { using var f = new ChildrenForm(); f.ShowDialog(this); RefreshCurrent(); });
         dane.DropDownItems.Add("&Przypomnienia o terminach", null, (_, _) => ShowReminder(force: true));
+        dane.DropDownItems.Add("&Importuj wyciąg z banku (CSV)...", null, (_, _) =>
+        {
+            if (ImportForm.Uruchom(this) is not { } w) return;
+            _tabs!.SelectedIndex = 4;   // zakładka „Wydatki”
+            RefreshCurrent();
+            Ui.Info(this, $"Dodano operacji: {w.Dodane}" + (w.Oplacone > 0 ? $"\nOznaczono jako opłacone płatności: {w.Oplacone}" : ""));
+        });
         dane.DropDownItems.Add(new ToolStripSeparator());
         dane.DropDownItems.Add("Wstaw p&rzykładowe dane", null, (_, _) => InsertSampleData());
         var synch = new ToolStripMenuItem("&Synchronizacja");
@@ -43,6 +51,9 @@ public class MainForm : Form
         synch.DropDownItems.Add("&Ustawienia serwera...", null, (_, _) => OpenSyncSettings());
         var pomoc = new ToolStripMenuItem("Pomo&c");
         pomoc.DropDownItems.Add("&Jak korzystać", null, (_, _) => ShowHelp());
+        pomoc.DropDownItems.Add("Sprawdź &aktualizacje...", null, async (_, _) => await UpdateForm.SprawdzRecznieAsync(this));
+        pomoc.DropDownItems.Add("&O programie", null, (_, _) => Ui.Info(this,
+            $"Budżet domowy {UpdateForm.Obecna}\n\nhttps://budzet.bekapeka.org\nhttps://github.com/{Aktualizacje.Repozytorium}"));
         menu.Items.AddRange(new ToolStripItem[] { plik, dane, synch, pomoc });
         MainMenuStrip = menu;
 
@@ -52,7 +63,9 @@ public class MainForm : Form
         AddTab("Rachunki i zobowiązania", _obligations);
         AddTab("Zajęcia dzieci", _activities);
         AddTab("Podsumowanie roczne", _summary);
+        AddTab("Wydatki (wyciągi)", _expenses);
         _tabs.SelectedIndexChanged += (_, _) => RefreshCurrent();
+        _expenses.Zaimportowano += () => _payments.RefreshData();
 
         // --- pasek stanu
         var status = new StatusStrip();
@@ -74,7 +87,13 @@ public class MainForm : Form
         Controls.Add(menu);
 
         Load += (_, _) => RefreshCurrent();
-        Shown += (_, _) => ShowReminder(force: false);
+        Shown += async (_, _) =>
+        {
+            if (poAktualizacji) Ui.Info(this, $"Program został zaktualizowany do wersji {UpdateForm.Obecna}.");
+            ShowReminder(force: false);
+            try { await UpdateForm.SprawdzPrzyStarcieAsync(this); }
+            catch { /* sprawdzenie aktualizacji nigdy nie blokuje programu */ }
+        };
     }
 
     private void UiThread(Action a)
@@ -119,6 +138,7 @@ public class MainForm : Form
             case 1: _obligations.RefreshData(); break;
             case 2: _activities.RefreshData(); break;
             case 3: _summary.RefreshData(); break;
+            case 4: _expenses.RefreshData(); break;
         }
     }
 
@@ -201,5 +221,7 @@ public class MainForm : Form
         "4. Kolory: zielony = opłacone, czerwony = po terminie, żółty = termin w ciągu 3 dni.\n" +
         "   Przy uruchomieniu program przypomina o zaległych i zbliżających się płatnościach.\n\n" +
         "5. „Podsumowanie roczne” pokazuje wydatki wg kategorii lub dziecka w każdym miesiącu.\n\n" +
+        "6. „Wydatki (wyciągi)”: zaimportuj historię rachunku z banku (CSV z VeloBanku lub mBanku). Program doda wszystkie\n" +
+        "   operacje z kategoriami i sam zaproponuje, które płatności z listy rachunków zostały nimi opłacone.\n\n" +
         "Baza danych: " + Database.DbPath + "\nRegularnie rób kopię zapasową (menu Plik).");
 }

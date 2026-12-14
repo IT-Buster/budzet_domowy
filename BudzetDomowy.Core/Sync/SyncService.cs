@@ -297,7 +297,7 @@ public sealed class SyncService
         public int IndeksZmieniono => Array.IndexOf(Kolumny, "Zmieniono");
     }
 
-    /// <summary>Kolejność ma znaczenie: najpierw dzieci, potem zobowiązania, na końcu płatności.</summary>
+    /// <summary>Kolejność ma znaczenie: najpierw dzieci, potem zobowiązania, płatności, na końcu operacje z wyciągów.</summary>
     private static readonly Tabela[] Tabele =
     {
         new("Dzieci", "dzieci", new[] { "Id", "Imie", "Zmieniono", "Usuniete" }),
@@ -310,6 +310,11 @@ public sealed class SyncService
         {
             "Id", "ZobowiazanieId", "Rok", "Miesiac", "Termin", "KwotaGr", "Oplacone", "DataZaplaty", "Uwagi",
             "Auto", "Zmieniono", "Usuniete"
+        }),
+        new("Operacje", "operacje", new[]
+        {
+            "Id", "Bank", "Rachunek", "DataOperacji", "DataKsiegowania", "Rodzaj", "KwotaGr", "Kontrahent", "NrKonta",
+            "Tytul", "Kategoria", "PlatnoscId", "Zmieniono", "Usuniete"
         }),
     };
 }

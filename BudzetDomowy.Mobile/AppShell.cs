@@ -21,6 +21,7 @@ public class AppShell : Shell
                 Tab("Płatności", "tab_platnosci.png", "platnosci", () => new PaymentsPage()),
                 Tab("Rachunki", "tab_rachunki.png", "rachunki", () => new ObligationsPage(zajecia: false)),
                 Tab("Zajęcia", "tab_zajecia.png", "zajecia", () => new ObligationsPage(zajecia: true)),
+                Tab("Wydatki", "tab_wydatki.png", "wydatki", () => new ExpensesPage()),
                 Tab("Więcej", "tab_wiecej.png", "wiecej", () => new MorePage()),
             }
         });

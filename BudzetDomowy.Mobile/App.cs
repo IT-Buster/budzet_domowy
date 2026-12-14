@@ -20,6 +20,8 @@ public class App : Application
         var window = new Window(new AppShell()) { Title = "Budżet domowy" };
         // po powrocie do aplikacji od razu pobierz zmiany z komputera
         window.Resumed += (_, _) => _ = SyncService.Instance.SyncNowAsync();
+        // nowa wersja na GitHubie – najwyżej raz na dobę, kilka sekund po starcie
+        window.Created += (_, _) => _ = Task.Delay(TimeSpan.FromSeconds(4)).ContinueWith(_ => Aktualizator.SprawdzPrzyStarcieAsync()).Unwrap();
         return window;
     }
 }

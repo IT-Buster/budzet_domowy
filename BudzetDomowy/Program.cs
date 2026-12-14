@@ -32,7 +32,8 @@ internal static class Program
             return;
         }
 
+        UpdateForm.SprzatnijPoAktualizacji();
         SyncService.Instance.Start();
-        Application.Run(new MainForm());
+        Application.Run(new MainForm(poAktualizacji: args.Contains(UpdateForm.ArgPoAktualizacji)));
     }
 }
