@@ -70,7 +70,7 @@ Import historii rachunku w CSV z **VeloBanku** („Historia rachunku …csv”) 
   - **Dodaj jako rachunek / zobowiązanie** albo **jako zajęcia dziecka** – otwiera formularz wypełniony z operacji (nazwa odbiorcy lub sklepu, kwota, numer konta, dzień płatności, kategoria zgadnięta po nazwie, np. Fortum → Prąd). Po zapisie ta operacja od razu opłaca płatność ze swojego miesiąca, a kolejne miesiące pojawią się w „Płatnościach” i następne wyciągi opłacą je same.
   - **Przypisz do płatności z listy** – wybór nieopłaconej płatności (najbardziej pasujące na górze); płatność dostaje datę i kwotę z wyciągu.
   - **Odłącz od płatności** – cofa przypisanie, płatność wraca do nieopłaconych.
-- **Przelewy własne** (między swoimi kontami) są pokazywane, ale nie liczą się do wydatków ani wpływów.
+- **Przelewy własne** (między swoimi kontami) są pokazywane, ale nie liczą się do wydatków ani wpływów. Program rozpoznaje je także wtedy, gdy bank ich tak nie nazywa – np. BLIK na telefon z mBanku do VeloBanku: po numerze konta nadawcy albo po tej samej kwocie, która tego samego lub następnego dnia wpłynęła na drugi własny rachunek.
 - Operacje synchronizują się jak reszta danych, więc po imporcie na komputerze widać je też na telefonie (zakładka **Wydatki**).
 
 #### Import automatyczny (HP 630)
