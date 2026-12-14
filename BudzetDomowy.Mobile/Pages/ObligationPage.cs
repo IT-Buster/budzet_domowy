@@ -49,8 +49,16 @@ public class ObligationPage : ContentPage
         _dziecko.SelectedIndex = Math.Max(0, _dzieci.FindIndex(d => d.Id == (_z.DzieckoId ?? "")));
 
         _kwota = new Entry { Text = _nowe ? "" : _z.Kwota.ToString("0.00"), Keyboard = Keyboard.Numeric, Placeholder = "0,00" };
-        _cykl = new Picker { ItemsSource = Slowniki.Cykle, ItemDisplayBinding = new Binding(nameof(CyklItem.Nazwa)) };
-        _cykl.SelectedIndex = Math.Max(0, Array.FindIndex(Slowniki.Cykle, c => c.CoIle == _z.CoIleMiesiecy));
+        // „wybrane miesiące” (np. raty podatku) tylko przy rachunkach
+        _cykle = Slowniki.Cykle.Where(c => !zajecia || c.CoIle != Zobowiazanie.CyklWybraneMiesiace).ToArray();
+        _cykl = new Picker { ItemsSource = _cykle, ItemDisplayBinding = new Binding(nameof(CyklItem.Nazwa)) };
+        _cykl.SelectedIndex = Math.Max(0, Array.FindIndex(_cykle, c => c.CoIle == _z.CoIleMiesiecy));
+        _miesiace = new Entry
+        {
+            Text = _z.CoIleMiesiecy == Zobowiazanie.CyklWybraneMiesiace ? _z.Harmonogram : Slowniki.MiesiacePodatku,
+            Placeholder = "np. 3,5,9,11", Keyboard = Keyboard.Text
+        };
+        _lblMiesiace = Theme.Caption("Miesiące płatności (np. raty podatku: 3,5,9,11)");
 
         _lblStart = Theme.Caption("Pierwsza płatność");
         _start = new DatePicker { Date = _z.DataStartu, Format = "dd.MM.yyyy" };
@@ -81,8 +89,19 @@ public class ObligationPage : ContentPage
             Add("Kiedy", _harmonogram);
             Add("Gdzie", _miejsce);
         }
+        else
+        {
+            var lok = Repo.GetLokalizacje();
+            if (_z.Lokalizacja.Length > 0 && !lok.Contains(_z.Lokalizacja)) lok.Add(_z.Lokalizacja);
+            lok.Insert(0, BezLokalizacji);
+            _lokalizacja = new Picker { ItemsSource = lok, Title = "lokalizacja" };
+            _lokalizacja.SelectedIndex = Math.Max(0, lok.IndexOf(_z.Lokalizacja));
+            Add("Lokalizacja (dom / mieszkanie)", _lokalizacja);
+        }
         Add("Kwota (zł)", _kwota);
         Add("Jak często", _cykl);
+        stack.Children.Add(_lblMiesiace);
+        stack.Children.Add(_miesiace);
         stack.Children.Add(_lblStart);
         stack.Children.Add(_start);
         stack.Children.Add(_lblDzien);
@@ -114,11 +133,17 @@ public class ObligationPage : ContentPage
     }
 
     private int Cykl => (_cykl.SelectedItem as CyklItem)?.CoIle ?? 1;
+    private readonly CyklItem[] _cykle;
+    private readonly Entry _miesiace;
+    private readonly Label _lblMiesiace;
+    private readonly Picker? _lokalizacja;
+    private const string BezLokalizacji = "(bez lokalizacji)";
 
     private void UpdateState()
     {
         bool jednorazowo = Cykl == 0;
         _lblStart.Text = jednorazowo ? "Termin płatności" : "Pierwsza płatność";
+        _miesiace.IsVisible = _lblMiesiace.IsVisible = Cykl == Zobowiazanie.CyklWybraneMiesiace;
         _lblDzien.Text = $"Dzień płatności w miesiącu: {(int)_dzien.Value}";
         _lblDzien.IsVisible = _dzien.IsVisible = !jednorazowo;
         _maKoniec.IsEnabled = !jednorazowo;
@@ -141,8 +166,16 @@ public class ObligationPage : ContentPage
         _z.Nazwa = _nazwa.Text.Trim();
         _z.Kategoria = kat;
         _z.DzieckoId = string.IsNullOrEmpty(dziecko?.Id) ? null : dziecko.Id;
-        _z.Harmonogram = _harmonogram?.Text ?? _z.Harmonogram;
-        _z.Miejsce = _miejsce?.Text ?? _z.Miejsce;
+        var miesiace = new Zobowiazanie { Harmonogram = _miesiace.Text ?? "" }.WybraneMiesiace;
+        if (Cykl == Zobowiazanie.CyklWybraneMiesiace && miesiace.Count == 0)
+        {
+            await DisplayAlertAsync("Miesiące", "Podaj miesiące płatności, np. 3,5,9,11.", "OK");
+            return;
+        }
+        _z.Harmonogram = _harmonogram?.Text
+            ?? (Cykl == Zobowiazanie.CyklWybraneMiesiace ? Zobowiazanie.MiesiaceTekst(miesiace) : "");
+        _z.Miejsce = _miejsce?.Text
+            ?? (_lokalizacja?.SelectedItem is string l && l != BezLokalizacji ? l : (_lokalizacja is null ? _z.Miejsce : ""));
         _z.Kwota = kwota;
         _z.CoIleMiesiecy = Cykl;
         _z.DataStartu = start;

@@ -147,7 +147,8 @@ public class PaymentVm(Platnosc p, bool pokazMiesiac = false)
     {
         "termin " + Slowniki.Date(P.Termin),
         pokazMiesiac ? Slowniki.MonthName(P.Rok, P.Miesiac) : null,
-        P.DzieckoImie.Length > 0 ? P.DzieckoImie : P.Kategoria
+        P.DzieckoImie.Length > 0 ? P.DzieckoImie : P.Kategoria,
+        P.Lokalizacja
     }.Where(s => !string.IsNullOrEmpty(s)));
 
     public string Status => P.Oplacone ? "✓ opłacone " + Slowniki.Date(P.DataZaplaty)

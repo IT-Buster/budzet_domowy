@@ -12,6 +12,8 @@ public class PaymentsTab : UserControl
     private readonly CheckBox _chkAll;
     private readonly Button _btnPrev, _btnNext, _btnToday;
     private readonly DataGridView _grid;
+    private readonly ComboBox _cmbLokalizacja;
+    private const string WszystkieLok = "(wszystkie)", BezLok = "(bez lokalizacji)";
 
     public PaymentsTab()
     {
@@ -32,12 +34,19 @@ public class PaymentsTab : UserControl
         _chkAll = new CheckBox { Text = "Pokaż wszystkie nieopłacone (z każdego miesiąca)", AutoSize = true, Margin = new Padding(20, 9, 3, 3) };
         _chkAll.CheckedChanged += (_, _) => RefreshData();
         top.Controls.AddRange(new Control[] { _btnPrev, _lblMonth, _btnNext, _btnToday, _chkAll });
+        top.Controls.Add(Ui.Lbl("Lokalizacja:"));
+        _cmbLokalizacja = Ui.Podpowiedz(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190, Margin = new Padding(3, 6, 3, 3) },
+            "Pokaż tylko płatności rachunków z wybranej lokalizacji (domu / mieszkania).");
+        _cmbLokalizacja.SelectedIndexChanged += (_, _) => RefreshData();
+        top.Controls.Add(_cmbLokalizacja);
+        Ui.Podpowiedz(_chkAll, "Zamiast jednego miesiąca pokaż wszystkie nieopłacone płatności, także zaległe z poprzednich miesięcy.");
 
         // --- lista
         _grid = Ui.Grid();
         Ui.Col(_grid, "Status", 95);
         Ui.Col(_grid, "Nazwa", 150);
         Ui.Col(_grid, "Kategoria", 110);
+        Ui.Col(_grid, "Lokalizacja", 100);
         Ui.Col(_grid, "Dziecko", 70);
         Ui.Col(_grid, "Termin", 75);
         Ui.Col(_grid, "Kwota", 80, right: true);
@@ -58,6 +67,7 @@ public class PaymentsTab : UserControl
         bottom.Controls.Add(Ui.Btn("✎ Edytuj pozycję...", (_, _) => EditPayment()));
         bottom.Controls.Add(Ui.Btn("Kopiuj nr konta", (_, _) => CopyAccount()));
         bottom.Controls.Add(Ui.Btn("Usuń pozycję z miesiąca", (_, _) => DeletePayment()));
+        bottom.Controls.Add(Ui.Btn("🔎 Wykryj zapłacone z wyciągów...", (_, _) => { if (ImportForm.WykryjZaplacone(FindForm()!)) RefreshData(); }));
 
         var summary = Ui.Bar(DockStyle.Bottom);
         _lblSummary = Ui.Lbl("", bold: true);
@@ -107,7 +117,10 @@ public class PaymentsTab : UserControl
             string? keepId = Selected?.Id;
             var (rok, mies) = Repo.FromYm(_ym);
             bool all = _chkAll.Checked;
-            var list = all ? Repo.GetNieoplacone() : Repo.GetPlatnosciMiesiaca(rok, mies);
+            string lok = Ui.WypelnijLokalizacje(_cmbLokalizacja, WszystkieLok, BezLok);
+            var list = (all ? Repo.GetNieoplacone() : Repo.GetPlatnosciMiesiaca(rok, mies))
+                .Where(p => lok == WszystkieLok || (lok == BezLok ? p.Lokalizacja.Length == 0 : p.Lokalizacja == lok))
+                .ToList();
 
             _btnPrev.Enabled = _btnNext.Enabled = _btnToday.Enabled = !all;
             _lblMonth.Text = all ? "Nieopłacone" : Ui.MonthName(rok, mies);
@@ -120,7 +133,7 @@ public class PaymentsTab : UserControl
                     : p.Wkrotce ? (p.Termin.Date == DateTime.Today ? "Termin DZIŚ" : "Wkrótce termin")
                     : "Do zapłaty";
 
-                int i = _grid.Rows.Add(status, p.Nazwa, p.Kategoria, p.DzieckoImie, Ui.Date(p.Termin),
+                int i = _grid.Rows.Add(status, p.Nazwa, p.Kategoria, p.Lokalizacja, p.DzieckoImie, Ui.Date(p.Termin),
                     Ui.Money(p.Kwota), Ui.Date(p.DataZaplaty), p.Odbiorca, p.NrKonta, p.Uwagi);
                 var row = _grid.Rows[i];
                 row.Tag = p;

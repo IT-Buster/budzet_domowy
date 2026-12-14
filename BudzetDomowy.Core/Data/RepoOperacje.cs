@@ -321,7 +321,7 @@ public static class RepoOperacje
     {
         int rok = o.DataOperacji.Year, mies = o.DataOperacji.Month;
         // jednorazowe: płatność jest w miesiącu terminu
-        if (z.CoIleMiesiecy <= 0) { rok = z.DataStartu.Year; mies = z.DataStartu.Month; }
+        if (z.CoIleMiesiecy == 0) { rok = z.DataStartu.Year; mies = z.DataStartu.Month; }
         DateTime termin = z.TerminW(rok, mies) ?? o.DataOperacji.Date;
         string pid = Platnosc.MakeId(z.Id, rok, mies);
 
@@ -408,6 +408,28 @@ public static class RepoOperacje
                 + (tekst.Contains(p.Nazwa.ToLowerInvariant()) || (p.Odbiorca.Length > 2 && tekst.Contains(p.Odbiorca.ToLowerInvariant())) ? 20 : 0)
                 - Math.Abs((p.Termin - o.DataOperacji).TotalDays) / 2)
             .ToList();
+    }
+
+    /// <summary>
+    /// Szuka w już wczytanych wyciągach przelewów, które opłacają nieopłacone płatności (np. po dodaniu nowego rachunku
+    /// albo gdy wyciąg przyszedł przed utworzeniem płatności). Bierze wydatki z ostatnich <paramref name="dni"/> dni,
+    /// jeszcze niepowiązane z żadną płatnością.
+    /// </summary>
+    public static List<Propozycja> ZnajdzZaplacone(int dni = 120)
+    {
+        var od = DateTime.Today.AddDays(-dni);
+        var ops = GetWszystkieOperacje().Where(o => o.PlatnoscId is null && o.Kwota < 0 && o.DataOperacji >= od).ToList();
+        var prop = Dopasowanie.Znajdz(ops, Repo.GetNieoplacone());
+        foreach (var p in prop) p.Zatwierdzona = p.Pewna;
+        return prop;
+    }
+
+    /// <summary>Zapisuje zatwierdzone propozycje z <see cref="ZnajdzZaplacone"/>. Zwraca liczbę opłaconych.</summary>
+    public static int ZapiszZaplacone(IEnumerable<Propozycja> propozycje)
+    {
+        int n = 0;
+        foreach (var p in propozycje.Where(p => p.Zatwierdzona)) { PrzypiszDoPlatnosci(p.Operacja, p.Platnosc); n++; }
+        return n;
     }
 
     /// <summary>Płatność, którą opłaca operacja (do opisu), albo null.</summary>

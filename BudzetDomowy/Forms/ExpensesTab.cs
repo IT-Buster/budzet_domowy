@@ -119,6 +119,7 @@ public class ExpensesTab : UserControl
         bottom.Controls.Add(Ui.Btn("➕ Jako rachunek...", (_, _) => DodajZobowiazanie(false)));
         bottom.Controls.Add(Ui.Btn("➕ Jako zajęcia...", (_, _) => DodajZobowiazanie(true)));
         bottom.Controls.Add(Ui.Btn("🔗 Przypisz do płatności...", (_, _) => PrzypiszDoPlatnosci()));
+        bottom.Controls.Add(Ui.Btn("🔎 Wykryj zapłacone z wyciągów...", (_, _) => { if (ImportForm.WykryjZaplacone(FindForm()!)) PoZmianie(); }));
         _lblSummary = Ui.Lbl("", bold: true);
         bottom.Controls.Add(_lblSummary);
 

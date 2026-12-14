@@ -33,8 +33,14 @@ public static class Slowniki
     public static readonly CyklItem[] Cykle =
     {
         new(1, "Co miesiąc"), new(2, "Co 2 miesiące"), new(3, "Kwartalnie"),
-        new(6, "Co pół roku"), new(12, "Raz w roku"), new(0, "Jednorazowo")
+        new(6, "Co pół roku"), new(12, "Raz w roku"), new(Zobowiazanie.CyklWybraneMiesiace, "Wybrane miesiące"), new(0, "Jednorazowo")
     };
+
+    /// <summary>Podpowiedzi lokalizacji rachunków (można wpisać własną).</summary>
+    public static readonly string[] Lokalizacje = { "Radzymin Tetmajera", "Grudziądz Łąkowa", "Grudziądz Narutowicza" };
+
+    /// <summary>Raty podatku od nieruchomości: 15 marca, maja, września i listopada.</summary>
+    public const string MiesiacePodatku = "3,5,9,11";
 
     private static readonly CultureInfo Pl = new("pl-PL");
 
