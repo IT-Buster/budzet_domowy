@@ -36,12 +36,19 @@ public class MainForm : Form
         dane.DropDownItems.Add("&Importuj wyciąg z banku (CSV)...", null, (_, _) =>
         {
             if (ImportForm.Uruchom(this) is not { } w) return;
-            _tabs!.SelectedIndex = 4;   // zakładka „Wydatki”
+            PokazZakladke(_expenses);
             RefreshCurrent();
             Ui.Info(this, $"Dodano operacji: {w.Dodane}" + (w.Oplacone > 0 ? $"\nOznaczono jako opłacone płatności: {w.Oplacone}" : ""));
         });
-        dane.DropDownItems.Add(new ToolStripSeparator());
-        dane.DropDownItems.Add("Wstaw p&rzykładowe dane", null, (_, _) => InsertSampleData());
+        var widok = new ToolStripMenuItem("&Widok");
+        var pokazPodsumowanie = new ToolStripMenuItem("Zakładka „Podsumowanie &roczne”") { CheckOnClick = true, Checked = PodsumowanieWidoczne };
+        pokazPodsumowanie.CheckedChanged += (_, _) =>
+        {
+            Repo.SetSetting(KluczPodsumowanie, pokazPodsumowanie.Checked ? "1" : "0");
+            UstawPodsumowanie(pokazPodsumowanie.Checked);
+            if (pokazPodsumowanie.Checked) PokazZakladke(_summary);
+        };
+        widok.DropDownItems.Add(pokazPodsumowanie);
         var synch = new ToolStripMenuItem("&Synchronizacja");
         synch.DropDownItems.Add("Synchronizuj &teraz", null, async (_, _) =>
         {
@@ -54,7 +61,7 @@ public class MainForm : Form
         pomoc.DropDownItems.Add("Sprawdź &aktualizacje...", null, async (_, _) => await UpdateForm.SprawdzRecznieAsync(this));
         pomoc.DropDownItems.Add("&O programie", null, (_, _) => Ui.Info(this,
             $"Budżet domowy {UpdateForm.Obecna}\n\nhttps://budzet.bekapeka.org\nhttps://github.com/{Aktualizacje.Repozytorium}"));
-        menu.Items.AddRange(new ToolStripItem[] { plik, dane, synch, pomoc });
+        menu.Items.AddRange(new ToolStripItem[] { plik, dane, widok, synch, pomoc });
         MainMenuStrip = menu;
 
         // --- zakładki
@@ -62,8 +69,10 @@ public class MainForm : Form
         AddTab("Płatności miesiąca", _payments);
         AddTab("Rachunki i zobowiązania", _obligations);
         AddTab("Zajęcia dzieci", _activities);
-        AddTab("Podsumowanie roczne", _summary);
         AddTab("Wydatki (wyciągi)", _expenses);
+        _stronaPodsumowania = new TabPage("Podsumowanie roczne") { Padding = new Padding(4) };
+        _stronaPodsumowania.Controls.Add(_summary);
+        UstawPodsumowanie(PodsumowanieWidoczne);
         _tabs.SelectedIndexChanged += (_, _) => RefreshCurrent();
         _expenses.Zaimportowano += () => _payments.RefreshData();
 
@@ -132,14 +141,35 @@ public class MainForm : Form
 
     private void RefreshCurrent()
     {
-        switch (_tabs.SelectedIndex)
+        switch (_tabs.SelectedTab?.Controls.Count > 0 ? _tabs.SelectedTab.Controls[0] : null)
         {
-            case 0: _payments.RefreshData(); break;
-            case 1: _obligations.RefreshData(); break;
-            case 2: _activities.RefreshData(); break;
-            case 3: _summary.RefreshData(); break;
-            case 4: _expenses.RefreshData(); break;
+            case PaymentsTab t: t.RefreshData(); break;
+            case ObligationsTab t: t.RefreshData(); break;
+            case SummaryTab t: t.RefreshData(); break;
+            case ExpensesTab t: t.RefreshData(); break;
         }
+    }
+
+    // ------------------------------------------------------------ zakładka „Podsumowanie roczne” (opcjonalna)
+
+    /// <summary>Ustawienie tylko na tym komputerze (nie synchronizuje się).</summary>
+    private const string KluczPodsumowanie = "Widok.PodsumowanieRoczne";
+    private TabPage? _stronaPodsumowania;
+    private static bool PodsumowanieWidoczne => Repo.GetSetting(KluczPodsumowanie) == "1";
+
+    private void UstawPodsumowanie(bool widoczne)
+    {
+        if (_stronaPodsumowania is null) return;
+        bool jest = _tabs.TabPages.Contains(_stronaPodsumowania);
+        if (widoczne && !jest) _tabs.TabPages.Add(_stronaPodsumowania);
+        else if (!widoczne && jest) _tabs.TabPages.Remove(_stronaPodsumowania);
+    }
+
+    private void PokazZakladke(Control zawartosc)
+    {
+        foreach (TabPage p in _tabs.TabPages)
+            if (p.Controls.Contains(zawartosc)) { _tabs.SelectedTab = p; break; }
+        RefreshCurrent();
     }
 
     /// <summary>Przy starcie pokazuje płatności zaległe i te z terminem w ciągu 3 dni.</summary>
@@ -173,21 +203,6 @@ public class MainForm : Form
 
             MessageBox.Show(this, sb.ToString(), "Przypomnienie o płatnościach",
                 MessageBoxButtons.OK, zalegle.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
-        }
-        catch (Exception ex) { Ui.Error(this, ex); }
-    }
-
-    private void InsertSampleData()
-    {
-        try
-        {
-            string msg = SampleData.DatabaseHasData()
-                ? "Baza zawiera już dane. Przykładowe dane zostaną DOPISANE do istniejących.\n\nKontynuować?"
-                : "Wstawić przykładowe dzieci, rachunki, zajęcia i historię płatności?";
-            if (!Ui.Confirm(this, msg)) return;
-            SampleData.Insert();
-            RefreshCurrent();
-            Ui.Info(this, "Przykładowe dane zostały dodane.");
         }
         catch (Exception ex) { Ui.Error(this, ex); }
     }

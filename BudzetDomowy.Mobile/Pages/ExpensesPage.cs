@@ -19,6 +19,22 @@ public class ExpensesPage : ContentPage
     private readonly VerticalStackLayout _kategorie = new() { Spacing = 2, Padding = new Thickness(8, 0) };
     private readonly VerticalStackLayout _operacje = new() { Spacing = 2, Padding = new Thickness(8, 0, 8, 16) };
     private readonly RefreshView _refresh = new();
+    private readonly Entry _szukaj = new() { Placeholder = "🔍 Szukaj (np. biedronka)", ClearButtonVisibility = ClearButtonVisibility.WhileEditing };
+    private readonly Entry _kwotaOd = new() { Placeholder = "kwota od", Keyboard = Keyboard.Numeric };
+    private readonly Entry _kwotaDo = new() { Placeholder = "do", Keyboard = Keyboard.Numeric };
+    private readonly Picker _sortuj = new() { Title = "Sortuj", ItemsSource = Sortowania.Select(x => x.Nazwa).ToList(), SelectedIndex = 0 };
+    private readonly Switch _wszystkieMiesiace = new();
+    private CancellationTokenSource? _opoznienie;
+
+    private static readonly (string Nazwa, SortOperacji Sort, bool Malejaco)[] Sortowania =
+    {
+        ("Data: najnowsze", SortOperacji.Data, true),
+        ("Data: najstarsze", SortOperacji.Data, false),
+        ("Kwota: największe", SortOperacji.Kwota, true),
+        ("Kwota: najmniejsze", SortOperacji.Kwota, false),
+        ("Opis: A–Z", SortOperacji.Opis, false),
+        ("Kategoria: A–Z", SortOperacji.Kategoria, false),
+    };
 
     public ExpensesPage()
     {
@@ -31,7 +47,26 @@ public class ExpensesPage : ContentPage
         nav.Add(NavBtn("▶", 1), 2);
 
         _refresh.RefreshColor = Theme.Primary;
-        _refresh.Content = new ScrollView { Content = new VerticalStackLayout { Children = { _kategorie, _operacje } } };
+        var filtry = new VerticalStackLayout
+        {
+            Padding = new Thickness(12, 4), Spacing = 2, BackgroundColor = Colors.White,
+            Children =
+            {
+                _szukaj,
+                new Grid
+                {
+                    ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 6,
+                    Children = { _kwotaOd, WithColumn(_kwotaDo, 1), WithColumn(_sortuj, 2) }
+                },
+                new HorizontalStackLayout { Spacing = 8, Children = { _wszystkieMiesiace,
+                    new Label { Text = "we wszystkich miesiącach", VerticalTextAlignment = TextAlignment.Center, FontSize = 14 } } },
+            }
+        };
+        foreach (var e in new[] { _szukaj, _kwotaOd, _kwotaDo }) e.TextChanged += (_, _) => OdswiezPoChwili();
+        _sortuj.SelectedIndexChanged += (_, _) => Reload();
+        _wszystkieMiesiace.Toggled += (_, _) => Reload();
+
+        _refresh.Content = new ScrollView { Content = new VerticalStackLayout { Children = { filtry, _kategorie, _operacje } } };
         _refresh.Command = new Command(async () =>
         {
             await SyncService.Instance.SyncNowAsync();
@@ -88,6 +123,7 @@ public class ExpensesPage : ContentPage
             else
             {
                 _kategorie.Children.Add(Section("Kategorie"));
+                _kategorie.Children.Add(KategoriaRow(new KategoriaSuma(Wszystkie, 0, sumy.Sum(s => s.Liczba))));
                 foreach (var s in sumy) _kategorie.Children.Add(KategoriaRow(s));
             }
 
@@ -97,11 +133,23 @@ public class ExpensesPage : ContentPage
             _lblSum.Text = $"Wydatki {Slowniki.Money(wydatki)}  •  wpływy {Slowniki.Money(wplywy)}  •  bilans {Slowniki.Money(wplywy - wydatki)}";
 
             _operacje.Children.Clear();
-            var ops = RepoOperacje.GetOperacje(rok, mies, _kategoria);
-            if (ops.Count > 0)
+            bool okOd = RepoOperacje.TryKwota(_kwotaOd.Text, out var od), okDo = RepoOperacje.TryKwota(_kwotaDo.Text, out var @do);
+            var (_, sort, malejaco) = Sortowania[Math.Max(0, _sortuj.SelectedIndex)];
+            var zrodlo = _wszystkieMiesiace.IsToggled ? RepoOperacje.GetWszystkieOperacje(_kategoria) : RepoOperacje.GetOperacje(rok, mies, _kategoria);
+            var ops = RepoOperacje.Filtruj(zrodlo, _szukaj.Text, okOd ? od : null, okDo ? @do : null, sort, malejaco);
+            bool filtr = (_szukaj.Text ?? "").Trim().Length > 0 || od is not null || @do is not null || _wszystkieMiesiace.IsToggled;
+            string tytul = (_kategoria is null ? "Operacje" : $"Operacje: {_kategoria}") + (filtr ? $" – znaleziono {ops.Count}" : "");
+            if (!okOd || !okDo) tytul += " (niepoprawna kwota)";
+            _operacje.Children.Add(Section(tytul));
+            // przy dużych listach (wszystkie miesiące) pokazujemy pierwsze 300
+            foreach (var o in ops.Take(300)) _operacje.Children.Add(OperacjaRow(o));
+            if (ops.Count > 300)
+                _operacje.Children.Add(new Label { Text = $"…i {ops.Count - 300} więcej – zawęź wyszukiwanie.", TextColor = Theme.Szary, Margin = 12 });
+            if (filtr)
             {
-                _operacje.Children.Add(Section(_kategoria is null ? "Operacje" : $"Operacje: {_kategoria} (dotknij kategorii, aby pokazać wszystkie)"));
-                foreach (var o in ops) _operacje.Children.Add(OperacjaRow(o));
+                decimal wyd = -ops.Where(o => o.Kwota < 0 && o.Kategoria != Slowniki.KatPrzelewWlasny).Sum(o => o.Kwota);
+                decimal wpl = ops.Where(o => o.Kwota > 0 && o.Kategoria != Slowniki.KatPrzelewWlasny).Sum(o => o.Kwota);
+                _lblSum.Text = $"Znaleziono {ops.Count}  •  wydatki {Slowniki.Money(wyd)}  •  wpływy {Slowniki.Money(wpl)}";
             }
         }
         catch (Exception ex) { _ = DisplayAlertAsync("Błąd", ex.Message, "OK"); }
@@ -109,9 +157,22 @@ public class ExpensesPage : ContentPage
 
     private static Label Section(string t) => new() { Text = t, FontSize = 15, FontAttributes = FontAttributes.Bold, TextColor = Theme.Primary, Margin = new Thickness(4, 12, 0, 4) };
 
+    /// <summary>Wiersz „Wszystkie” na liście kategorii.</summary>
+    private const string Wszystkie = "Wszystkie";
+
+    private void OdswiezPoChwili()
+    {
+        _opoznienie?.Cancel();
+        var cts = _opoznienie = new CancellationTokenSource();
+        Task.Delay(400, cts.Token).ContinueWith(t => { if (!t.IsCanceled) MainThread.BeginInvokeOnMainThread(Reload); }, TaskScheduler.Default);
+    }
+
+    private static View WithColumn(View v, int col) { Grid.SetColumn(v, col); return v; }
+
     private View KategoriaRow(KategoriaSuma s)
     {
-        bool wybrana = s.Kategoria == _kategoria;
+        bool wszystkie = s.Kategoria == Wszystkie;
+        bool wybrana = wszystkie ? _kategoria is null : s.Kategoria == _kategoria;
         var g = new Grid
         {
             ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
@@ -120,10 +181,11 @@ public class ExpensesPage : ContentPage
         };
         g.Add(new Label { Text = $"{s.Kategoria}  ({s.Liczba})", FontAttributes = wybrana ? FontAttributes.Bold : FontAttributes.None,
             TextColor = s.Kategoria == Slowniki.KatPrzelewWlasny ? Theme.Szary : Colors.Black }, 0);
-        g.Add(new Label { Text = Slowniki.Money(s.Suma), FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.End,
-            TextColor = s.Suma > 0 ? Theme.Primary : Colors.Black }, 1);
+        if (!wszystkie)
+            g.Add(new Label { Text = Slowniki.Money(s.Suma), FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.End,
+                TextColor = s.Suma > 0 ? Theme.Primary : Colors.Black }, 1);
         var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => { _kategoria = wybrana ? null : s.Kategoria; Reload(); };
+        tap.Tapped += (_, _) => { _kategoria = wszystkie || wybrana ? null : s.Kategoria; Reload(); };
         g.GestureRecognizers.Add(tap);
         return g;
     }
