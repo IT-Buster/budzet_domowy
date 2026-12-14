@@ -227,7 +227,8 @@ public static class Repo
 
     /// <summary>
     /// Usuwa nieopłacone płatności zobowiązania od bieżącego miesiąca i tworzy je na nowo wg aktualnych ustawień.
-    /// Opłacone pozycje (historia) pozostają nietknięte.
+    /// Opłacone pozycje (historia) oraz płatności zmienione ręcznie (kwota z faktury, inny termin, usunięte z miesiąca)
+    /// pozostają nietknięte – przelicza tylko te, które program utworzył sam (Auto=1).
     /// </summary>
     private static void Regenerate(Ctx x, Zobowiazanie z)
     {
@@ -239,7 +240,7 @@ public static class Repo
 
         x.Exec("""
             UPDATE Platnosci SET Usuniete=1, Auto=1, Zmieniono=$ts, DoWyslania=1
-            WHERE ZobowiazanieId=$id AND Oplacone=0 AND Usuniete=0 AND (Rok*12+Miesiac-1) >= $f
+            WHERE ZobowiazanieId=$id AND Oplacone=0 AND Auto=1 AND Usuniete=0 AND (Rok*12+Miesiac-1) >= $f
             """, ("$id", z.Id), ("$f", from), ("$ts", z.Zmieniono));
 
         int last = Math.Max(GetLastYm(x) ?? cur, cur);
@@ -292,7 +293,7 @@ public static class Repo
             ? """
               DO UPDATE SET Termin=excluded.Termin, KwotaGr=excluded.KwotaGr, Usuniete=0, Auto=1,
                   Zmieniono=excluded.Zmieniono, DoWyslania=1
-              WHERE Platnosci.Oplacone=0
+              WHERE Platnosci.Oplacone=0 AND Platnosci.Auto=1
               """
             : "DO NOTHING";
 
