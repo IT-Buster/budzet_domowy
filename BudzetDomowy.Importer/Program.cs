@@ -79,6 +79,15 @@ async Task Przejscie()
         }
     }
 
+    // płatności, które pojawiły się później niż przelew (np. nowy rachunek) – tylko pewne dopasowania
+    var zaplacone = RepoOperacje.ZnajdzZaplacone().Where(p => p.Pewna).ToList();
+    if (zaplacone.Count > 0)
+    {
+        oplacone += RepoOperacje.ZapiszZaplacone(zaplacone);
+        foreach (var p in zaplacone)
+            Log($"Opłacono z wyciągu: {p.Platnosc.Nazwa} {p.Platnosc.Termin:dd.MM.yyyy} ← {p.Operacja.DataOperacji:dd.MM} {p.Operacja.Kwota:N2}");
+    }
+
     if (dodane > 0 || oplacone > 0)
     {
         bool ok = await sync.SyncNowAsync();

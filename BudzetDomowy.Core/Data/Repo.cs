@@ -176,6 +176,15 @@ public static class Repo
         Zmieniono = r.GetInt64(16)
     };
 
+    /// <summary>Lokalizacje do wyboru: domyślne + użyte w rachunkach (bez zajęć dzieci).</summary>
+    public static List<string> GetLokalizacje()
+    {
+        using var x = Open();
+        var uzyte = x.Query("SELECT DISTINCT Miejsce FROM Zobowiazania WHERE Usuniete=0 AND Kategoria<>$z AND Miejsce IS NOT NULL AND Miejsce<>''",
+            r => r.GetString(0), ("$z", Slowniki.KatZajecia));
+        return Slowniki.Lokalizacje.Concat(uzyte).Distinct().ToList();
+    }
+
     public static List<Zobowiazanie> GetZobowiazania()
     {
         using var x = Open();
@@ -226,7 +235,7 @@ public static class Repo
         int from = cur;
         // jednorazową płatność z niedawnej przeszłości też warto zarejestrować jako zaległą
         int startYm = Ym(z.DataStartu.Year, z.DataStartu.Month);
-        if (z.CoIleMiesiecy <= 0 && startYm < cur && startYm >= cur - 12) from = startYm;
+        if (z.CoIleMiesiecy == 0 && startYm < cur && startYm >= cur - 12) from = startYm;
 
         x.Exec("""
             UPDATE Platnosci SET Usuniete=1, Auto=1, Zmieniono=$ts, DoWyslania=1
@@ -335,7 +344,7 @@ public static class Repo
 
     private const string PSelect = """
         SELECT p.Id, p.ZobowiazanieId, p.Rok, p.Miesiac, p.Termin, p.KwotaGr, p.Oplacone, p.DataZaplaty, p.Uwagi,
-               z.Nazwa, z.Kategoria, z.Odbiorca, z.NrKonta, d.Imie
+               z.Nazwa, z.Kategoria, z.Odbiorca, z.NrKonta, d.Imie, z.Miejsce
         FROM Platnosci p
         JOIN Zobowiazania z ON z.Id = p.ZobowiazanieId AND z.Usuniete = 0
         LEFT JOIN Dzieci d ON d.Id = z.DzieckoId AND d.Usuniete = 0
@@ -360,7 +369,8 @@ public static class Repo
         Kategoria = r.GetString(10),
         Odbiorca = S(r, 11),
         NrKonta = S(r, 12),
-        DzieckoImie = S(r, 13)
+        DzieckoImie = S(r, 13),
+        Lokalizacja = r.GetString(10) == Slowniki.KatZajecia ? "" : S(r, 14)
     };
 
     public static List<Platnosc> GetPlatnosciMiesiaca(int rok, int miesiac)

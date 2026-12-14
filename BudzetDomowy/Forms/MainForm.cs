@@ -14,6 +14,22 @@ public class MainForm : Form
     private readonly SummaryTab _summary = new();
     private readonly ExpensesTab _expenses = new();
     private readonly ToolStripStatusLabel _syncStatus = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
+    // opis bieżącej zakładki – w prawym górnym rogu, na pasku menu
+    private readonly ToolStripLabel _opisPanelu = new() { Alignment = ToolStripItemAlignment.Right, ForeColor = Color.DimGray, Font = new Font("Segoe UI", 9f, FontStyle.Italic) };
+
+    /// <summary>Krótki opis każdej zakładki – pokazywany w prawym dolnym rogu okna.</summary>
+    private static string OpisPanelu(Control? c) => c switch
+    {
+        PaymentsTab => "Płatności miesiąca: co trzeba zapłacić w wybranym miesiącu – zaznacz „opłacone”, kolory pokazują terminy.",
+        ObligationsTab o when o.Zajecia => "Zajęcia dzieci: stałe opłaty za zajęcia – z nich powstają płatności w kolejnych miesiącach.",
+        ObligationsTab => "Rachunki i zobowiązania: stałe opłaty (kwota, cykl, termin, lokalizacja) – z nich powstają płatności.",
+        ExpensesTab => "Wydatki: wszystkie operacje z wyciągów bankowych – kategorie, wyszukiwanie, opłacanie rachunków.",
+        SummaryTab => "Podsumowanie roczne: zaplanowane i zapłacone kwoty w miesiącach, wg kategorii albo dzieci.",
+        _ => ""
+    };
+
+    private void UstawOpisPanelu() =>
+        _opisPanelu.Text = OpisPanelu(_tabs.SelectedTab?.Controls.Count > 0 ? _tabs.SelectedTab.Controls[0] : null);
 
     public MainForm(bool poAktualizacji = false)
     {
@@ -40,6 +56,7 @@ public class MainForm : Form
             RefreshCurrent();
             Ui.Info(this, $"Dodano operacji: {w.Dodane}" + (w.Oplacone > 0 ? $"\nOznaczono jako opłacone płatności: {w.Oplacone}" : ""));
         });
+        dane.DropDownItems.Add("&Wykryj zapłacone z wyciągów...", null, (_, _) => { if (ImportForm.WykryjZaplacone(this)) RefreshCurrent(); });
         var widok = new ToolStripMenuItem("&Widok");
         var pokazPodsumowanie = new ToolStripMenuItem("Zakładka „Podsumowanie &roczne”") { CheckOnClick = true, Checked = PodsumowanieWidoczne };
         pokazPodsumowanie.CheckedChanged += (_, _) =>
@@ -61,7 +78,7 @@ public class MainForm : Form
         pomoc.DropDownItems.Add("Sprawdź &aktualizacje...", null, async (_, _) => await UpdateForm.SprawdzRecznieAsync(this));
         pomoc.DropDownItems.Add("&O programie", null, (_, _) => Ui.Info(this,
             $"Budżet domowy {UpdateForm.Obecna}\n\nhttps://budzet.bekapeka.org\nhttps://github.com/{Aktualizacje.Repozytorium}"));
-        menu.Items.AddRange(new ToolStripItem[] { plik, dane, widok, synch, pomoc });
+        menu.Items.AddRange(new ToolStripItem[] { plik, dane, widok, synch, pomoc, _opisPanelu });
         MainMenuStrip = menu;
 
         // --- zakładki
@@ -79,7 +96,12 @@ public class MainForm : Form
         // --- pasek stanu
         var status = new StatusStrip();
         status.Items.Add(_syncStatus);
-        status.Items.Add(new ToolStripStatusLabel("Baza lokalna: " + Database.DbPath) { ForeColor = Color.Gray });
+        // po prawej: co pokazuje bieżąca zakładka (ścieżka bazy w dymku)
+
+        status.ShowItemToolTips = true;
+        _syncStatus.ToolTipText = "Kliknij, aby zmienić ustawienia synchronizacji.\nBaza lokalna: " + Database.DbPath;
+        _tabs.SelectedIndexChanged += (_, _) => UstawOpisPanelu();
+        UstawOpisPanelu();
         _syncStatus.Click += (_, _) => OpenSyncSettings();
 
         // zdarzenia synchronizacji przychodzą z wątku w tle

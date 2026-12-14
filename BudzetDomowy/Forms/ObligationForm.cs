@@ -11,6 +11,9 @@ public class ObligationForm : Form
     private readonly TextBox _txtNazwa, _txtOdbiorca, _txtKonto, _txtUwagi;
     private readonly TextBox? _txtMiejsce, _txtHarm;
     private readonly ComboBox _cmbKat, _cmbDziecko, _cmbCykl;
+    private readonly ComboBox? _cmbLokalizacja;
+    private readonly TextBox _txtMiesiace;
+    private readonly Label _lblMiesiace;
     private readonly NumericUpDown _numKwota, _numDzien;
     private readonly DateTimePicker _dtStart, _dtKoniec;
     private readonly CheckBox _chkKoniec, _chkAktywne;
@@ -79,6 +82,13 @@ public class ObligationForm : Form
             _txtMiejsce = new TextBox { Text = Result.Miejsce, PlaceholderText = "np. Szkoła Podstawowa nr 5, sala 12" };
             Row("Miejsce / prowadzący:", _txtMiejsce);
         }
+        else
+        {
+            // lokalizacja (dom / mieszkanie), żeby grupować rachunki; można wpisać własną
+            _cmbLokalizacja = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Text = Result.Lokalizacja };
+            _cmbLokalizacja.Items.AddRange(Repo.GetLokalizacje().Cast<object>().ToArray());
+            Row("Lokalizacja:", Ui.Podpowiedz(_cmbLokalizacja, "Którego domu / mieszkania dotyczy rachunek – pozwala grupować płatności.\nMożesz wpisać własną nazwę."));
+        }
 
         _numKwota = new NumericUpDown { DecimalPlaces = 2, Maximum = 10_000_000, Increment = 10, ThousandsSeparator = true, Value = Result.Kwota };
         Row(zajecia ? "Opłata [zł]:" : "Kwota [zł]:", _numKwota);
@@ -90,9 +100,18 @@ public class ObligationForm : Form
             });
 
         _cmbCykl = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
-        _cmbCykl.Items.AddRange(Ui.Cykle);
-        _cmbCykl.SelectedItem = Ui.Cykle.FirstOrDefault(c => c.CoIle == Result.CoIleMiesiecy) ?? Ui.Cykle[0];
+        // „wybrane miesiące” tylko dla rachunków (przy zajęciach pole Harmonogram opisuje godziny zajęć)
+        var cykle = Ui.Cykle.Where(c => !zajecia || c.CoIle != Zobowiazanie.CyklWybraneMiesiace).ToArray();
+        _cmbCykl.Items.AddRange(cykle);
+        _cmbCykl.SelectedItem = cykle.FirstOrDefault(c => c.CoIle == Result.CoIleMiesiecy) ?? cykle[0];
         Row("Jak często:", _cmbCykl);
+        _txtMiesiace = new TextBox
+        {
+            Text = Result.CoIleMiesiecy == Zobowiazanie.CyklWybraneMiesiace ? Result.Harmonogram : Slowniki.MiesiacePodatku,
+            PlaceholderText = "np. 3,5,9,11"
+        };
+        _lblMiesiace = Row("Miesiące płatności:", Ui.Podpowiedz(_txtMiesiace,
+            "Numery miesięcy po przecinku. Raty podatku od nieruchomości: 3,5,9,11 (15 marca, maja, września, listopada)."));
 
         _dtStart = new DateTimePicker { Format = DateTimePickerFormat.Short, Value = Result.DataStartu };
         _lblStart = Row("Pierwsza płatność:", _dtStart);
@@ -153,6 +172,7 @@ public class ObligationForm : Form
     private void UpdateState()
     {
         bool jednorazowo = Cykl == 0;
+        _txtMiesiace.Visible = _lblMiesiace.Visible = Cykl == Zobowiazanie.CyklWybraneMiesiace;
         _lblStart.Text = jednorazowo ? "Termin płatności:" : "Pierwsza płatność:";
         _numDzien.Enabled = !jednorazowo;
         _chkKoniec.Enabled = !jednorazowo;
@@ -198,11 +218,20 @@ public class ObligationForm : Form
             return;
         }
 
+        var miesiace = new Zobowiazanie { Harmonogram = _txtMiesiace.Text }.WybraneMiesiace;
+        if (Cykl == Zobowiazanie.CyklWybraneMiesiace && miesiace.Count == 0)
+        {
+            Ui.Info(this, "Podaj miesiące płatności, np. 3,5,9,11.");
+            _txtMiesiace.Focus();
+            return;
+        }
+
         Result.Nazwa = _txtNazwa.Text.Trim();
         Result.Kategoria = _cmbKat.Text.Trim();
         Result.DzieckoId = dziecko is { Id.Length: > 0 } ? dziecko.Id : null;
-        Result.Harmonogram = _txtHarm?.Text ?? Result.Harmonogram;
-        Result.Miejsce = _txtMiejsce?.Text ?? Result.Miejsce;
+        Result.Harmonogram = _txtHarm?.Text
+            ?? (Cykl == Zobowiazanie.CyklWybraneMiesiace ? Zobowiazanie.MiesiaceTekst(miesiace) : "");
+        Result.Miejsce = _txtMiejsce?.Text ?? _cmbLokalizacja?.Text.Trim() ?? Result.Miejsce;
         Result.Kwota = _numKwota.Value;
         Result.CoIleMiesiecy = Cykl;
         Result.DataStartu = _dtStart.Value.Date;

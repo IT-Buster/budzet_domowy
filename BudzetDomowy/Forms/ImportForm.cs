@@ -51,12 +51,41 @@ public class ImportForm : Form
         return suma;
     }
 
-    private ImportForm(string plik, Wyciag w, List<Operacja> nowe, List<Propozycja> propozycje)
+    /// <summary>
+    /// Szuka w już wczytanych wyciągach przelewów opłacających nieopłacone płatności i pokazuje je do zatwierdzenia.
+    /// Zwraca true, jeśli coś oznaczono jako opłacone.
+    /// </summary>
+    public static bool WykryjZaplacone(IWin32Window owner)
+    {
+        try
+        {
+            var prop = RepoOperacje.ZnajdzZaplacone();
+            if (prop.Count == 0)
+            {
+                Ui.Info(owner, "W wyciągach z ostatnich 4 miesięcy nie ma przelewów pasujących do nieopłaconych płatności.\n\n" +
+                               "Wczytaj nowszy wyciąg (zakładka Wydatki) albo poczekaj na automatyczny import.");
+                return false;
+            }
+            using var f = new ImportForm(prop);
+            if (f.ShowDialog(owner) != DialogResult.OK) return false;
+            Ui.Info(owner, $"Oznaczono jako opłacone: {f._oznaczone}");
+            return f._oznaczone > 0;
+        }
+        catch (Exception ex) { Ui.Error(owner, ex); return false; }
+    }
+
+    private readonly bool _tylkoWykrywanie;
+    private int _oznaczone;
+
+    private ImportForm(List<Propozycja> propozycje) : this("", null, new List<Operacja>(), propozycje) { }
+
+    private ImportForm(string plik, Wyciag? w, List<Operacja> nowe, List<Propozycja> propozycje)
     {
         _nowe = nowe;
         _propozycje = propozycje;
+        _tylkoWykrywanie = w is null;
 
-        Text = "Import wyciągu – " + plik;
+        Text = _tylkoWykrywanie ? "Wykryj zapłacone z wyciągów" : "Import wyciągu – " + plik;
         Size = new Size(1100, 620);
         MinimumSize = new Size(800, 400);
         StartPosition = FormStartPosition.CenterParent;
@@ -67,11 +96,17 @@ public class ImportForm : Form
         info.FlowDirection = FlowDirection.TopDown;
         decimal wyd = nowe.Where(o => o.Kwota < 0 && o.Kategoria != Slowniki.KatPrzelewWlasny).Sum(o => o.Kwota);
         decimal wpl = nowe.Where(o => o.Kwota > 0).Sum(o => o.Kwota);
-        info.Controls.Add(Ui.Lbl($"{w.Bank}, rachunek …{Ostatnie(w.Rachunek)}: {w.Operacje.Count} operacji od {Ui.Date(w.Od)} do {Ui.Date(w.Do)}", bold: true));
-        info.Controls.Add(Ui.Lbl($"Nowe operacje do dodania w zakładce „Wydatki”: {nowe.Count} (wydatki {Ui.Money(-wyd)}, wpływy {Ui.Money(wpl)})" +
-                                 (w.Operacje.Count > nowe.Count ? $"; już wczytane wcześniej: {w.Operacje.Count - nowe.Count}" : "") +
-                                 (w.Pominiete > 0 ? $"; niezaksięgowane, pominięte: {w.Pominiete}" : "")));
-        info.Controls.Add(Ui.Lbl(propozycje.Count == 0
+        if (w is null)
+            info.Controls.Add(Ui.Lbl("Przelewy z wczytanych wyciągów (ostatnie 4 miesiące), które wyglądają na opłacenie płatności z listy. " +
+                                     "Zaznaczone zostaną oznaczone jako opłacone, z datą i kwotą z wyciągu:", bold: true));
+        else
+        {
+            info.Controls.Add(Ui.Lbl($"{w.Bank}, rachunek …{Ostatnie(w.Rachunek)}: {w.Operacje.Count} operacji od {Ui.Date(w.Od)} do {Ui.Date(w.Do)}", bold: true));
+            info.Controls.Add(Ui.Lbl($"Nowe operacje do dodania w zakładce „Wydatki”: {nowe.Count} (wydatki {Ui.Money(-wyd)}, wpływy {Ui.Money(wpl)})" +
+                                     (w.Operacje.Count > nowe.Count ? $"; już wczytane wcześniej: {w.Operacje.Count - nowe.Count}" : "") +
+                                     (w.Pominiete > 0 ? $"; niezaksięgowane, pominięte: {w.Pominiete}" : "")));
+        }
+        if (w is not null) info.Controls.Add(Ui.Lbl(propozycje.Count == 0
             ? "Nie znaleziono przelewów pasujących do nieopłaconych płatności z listy rachunków."
             : $"Te operacje wyglądają na opłacenie płatności z listy rachunków ({propozycje.Count}). Zaznaczone zostaną oznaczone jako opłacone, z datą i kwotą z wyciągu:"));
 
@@ -102,7 +137,7 @@ public class ImportForm : Form
 
         var buttons = Ui.Bar(DockStyle.Bottom);
         buttons.FlowDirection = FlowDirection.RightToLeft;
-        var ok = new Button { Text = $"Importuj {nowe.Count} operacji", AutoSize = true, Padding = new Padding(8, 3, 8, 3) };
+        var ok = new Button { Text = w is null ? "Oznacz zaznaczone jako opłacone" : $"Importuj {nowe.Count} operacji", AutoSize = true, Padding = new Padding(8, 3, 8, 3) };
         var cancel = new Button { Text = "Anuluj", DialogResult = DialogResult.Cancel, AutoSize = true, Padding = new Padding(8, 3, 8, 3) };
         buttons.Controls.Add(cancel);
         buttons.Controls.Add(ok);
@@ -131,7 +166,8 @@ public class ImportForm : Form
         {
             foreach (DataGridViewRow r in _grid.Rows)
                 if (r.Tag is Propozycja p) p.Zatwierdzona = r.Cells[0].Value is true;
-            Wynik = RepoOperacje.Importuj(_nowe, _propozycje);
+            if (_tylkoWykrywanie) _oznaczone = RepoOperacje.ZapiszZaplacone(_propozycje);
+            else Wynik = RepoOperacje.Importuj(_nowe, _propozycje);
             DialogResult = DialogResult.OK;
         }
         catch (Exception ex) { Ui.Error(this, ex); }

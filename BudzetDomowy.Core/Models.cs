@@ -35,8 +35,33 @@ public class Zobowiazanie
 
     public Zobowiazanie Clone() => (Zobowiazanie)MemberwiseClone();
 
+    /// <summary>Cykl „wybrane miesiące” (np. raty podatku od nieruchomości: III, V, IX, XI) – miesiące zapisane w <see cref="Harmonogram"/>.</summary>
+    public const int CyklWybraneMiesiace = -1;
+
+    /// <summary>Lokalizacja rachunku (np. „Grudziądz Łąkowa”) – dla rachunków to samo pole co „miejsce” przy zajęciach.</summary>
+    public string Lokalizacja { get => Miejsce; set => Miejsce = value; }
+
+    /// <summary>Miesiące płatności przy cyklu „wybrane miesiące”, np. „3,5,9,11” → {3,5,9,11}.</summary>
+    public SortedSet<int> WybraneMiesiace
+    {
+        get
+        {
+            var m = new SortedSet<int>();
+            foreach (var t in (Harmonogram ?? "").Split(new[] { ',', ';', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries))
+                if (int.TryParse(t, out int n) && n is >= 1 and <= 12) m.Add(n);
+            return m;
+        }
+    }
+
+    public static string MiesiaceTekst(IEnumerable<int> m) => string.Join(",", m);
+
     /// <summary>Średni koszt miesięczny (np. opłata roczna / 12).</summary>
-    public decimal KosztMiesieczny => CoIleMiesiecy <= 0 ? 0 : Kwota / CoIleMiesiecy;
+    public decimal KosztMiesieczny => CoIleMiesiecy switch
+    {
+        CyklWybraneMiesiace => Kwota * WybraneMiesiace.Count / 12m,
+        <= 0 => 0,
+        _ => Kwota / CoIleMiesiecy
+    };
 
     /// <summary>Zwraca termin płatności w danym miesiącu lub null, jeśli w tym miesiącu nic nie przypada.</summary>
     public DateTime? TerminW(int rok, int miesiac)
@@ -47,10 +72,15 @@ public class Zobowiazanie
         if (ym < start) return null;
         if (DataKonca is DateTime k && ym > k.Year * 12 + k.Month - 1) return null;
 
-        if (CoIleMiesiecy <= 0)
+        if (CoIleMiesiecy == CyklWybraneMiesiace)
+        {
+            if (!WybraneMiesiace.Contains(miesiac)) return null;
+        }
+        else if (CoIleMiesiecy <= 0)
             return ym == start ? DataStartu.Date : null;
+        else if ((ym - start) % CoIleMiesiecy != 0) return null;
 
-        if ((ym - start) % CoIleMiesiecy != 0) return null;
+
         int dzien = Math.Clamp(DzienPlatnosci, 1, DateTime.DaysInMonth(rok, miesiac));
         return new DateTime(rok, miesiac, dzien);
     }
@@ -76,6 +106,8 @@ public class Platnosc
     public string Odbiorca { get; set; } = "";
     public string NrKonta { get; set; } = "";
     public string DzieckoImie { get; set; } = "";
+    /// <summary>Lokalizacja z rachunku (np. „Radzymin Tetmajera”).</summary>
+    public string Lokalizacja { get; set; } = "";
 
     public Platnosc Clone() => (Platnosc)MemberwiseClone();
 

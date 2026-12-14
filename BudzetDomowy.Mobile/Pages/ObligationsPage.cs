@@ -106,9 +106,11 @@ public class ObligationVm(Zobowiazanie z, bool zajecia)
 {
     public Zobowiazanie Z { get; } = z;
     public string Kwota => Slowniki.Money(Z.Kwota);
-    public string Cykl => Slowniki.Cykl(Z.CoIleMiesiecy) + (Z.CoIleMiesiecy > 0 ? $", {Z.DzienPlatnosci}." : "");
+    public string Cykl => Z.CoIleMiesiecy == Zobowiazanie.CyklWybraneMiesiace
+        ? $"Miesiące {Z.Harmonogram}, {Z.DzienPlatnosci}."
+        : Slowniki.Cykl(Z.CoIleMiesiecy) + (Z.CoIleMiesiecy > 0 ? $", {Z.DzienPlatnosci}." : "");
     public string Opis => zajecia
         ? string.Join("  •  ", new[] { Z.DzieckoImie, Z.Harmonogram, Z.Miejsce }.Where(s => s.Length > 0))
-        : (Z.Kategoria + (Z.DzieckoImie.Length > 0 ? "  •  " + Z.DzieckoImie : "") + (Z.Aktywne ? "" : "  •  nieaktywne"));
+        : (Z.Kategoria + (Z.Lokalizacja.Length > 0 ? "  •  " + Z.Lokalizacja : "") + (Z.DzieckoImie.Length > 0 ? "  •  " + Z.DzieckoImie : "") + (Z.Aktywne ? "" : "  •  nieaktywne"));
     public Color Kolor => Z.Aktywne ? Theme.Karta : Theme.Nieaktywne;
 }

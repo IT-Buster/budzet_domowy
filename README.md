@@ -21,6 +21,10 @@ Zmiana kwoty lub cyklu zobowiązania przelicza tylko nieopłacone płatności od
 
 ### Płatności miesiąca
 
+**Wykryj zapłacone z wyciągów** (przycisk pod listą, też w Wydatkach i w menu Dane): przeszukuje wczytane wyciągi z ostatnich 4 miesięcy i proponuje oznaczenie nieopłaconych płatności, do których pasuje przelew (pewne dopasowania zaznaczone). Automatyczny importer na HP 630 robi to sam co godzinę dla pewnych dopasowań.
+
+Każdy przycisk ma podpowiedź po najechaniu myszą, a w prawym górnym rogu okna jest krótki opis bieżącej zakładki.
+
 Lista wszystkich płatności w wybranym miesiącu (widoczna na zrzucie wyżej), oznaczona kolorami:
 
 | Kolor | Znaczenie |
@@ -40,6 +44,10 @@ Lista wszystkich płatności w wybranym miesiącu (widoczna na zrzucie wyżej), 
 Stałe opłaty pogrupowane w kategorie: prąd, gaz, woda, ogrzewanie, czynsz, śmieci, internet/TV/telefon, kredyty, ubezpieczenia, abonamenty, szkoła/przedszkole, podatki i inne. Można też wpisać własną kategorię. Pod listą jest średni koszt miesięczny i roczny, np. opłata roczna jest liczona jako 1/12 na miesiąc.
 
 Zobowiązania, których nie chcesz już opłacać, ale które mają historię płatności, można oznaczyć jako nieaktywne zamiast je usuwać.
+
+- **Lokalizacja** (np. Radzymin Tetmajera, Grudziądz Łąkowa, Grudziądz Narutowicza – albo własna): ustawiasz ją w edycji rachunku. Filtr „Lokalizacja” jest w zakładkach Rachunki i Płatności, a pod listą rachunków widać sumę dla każdej lokalizacji.
+- **Cykle:** co miesiąc, co 2 miesiące, kwartalnie, co pół roku, raz w roku, jednorazowo oraz **wybrane miesiące** – np. raty podatku od nieruchomości 15 marca, maja, września i listopada (miesiące „3,5,9,11”).
+- Pod listą: suma rachunków płaconych co miesiąc, średni koszt miesięczny (z kwartalnymi, rocznymi itd.) i roczny.
 
 ![Rachunki i zobowiązania](docs/screenshots/02_rachunki_i_zobowiazania.png)
 

@@ -9,9 +9,11 @@ namespace BudzetDomowy.Forms;
 public class ObligationsTab : UserControl
 {
     private readonly bool _zajecia;
+    public bool Zajecia => _zajecia;
     private readonly DataGridView _grid;
     private readonly CheckBox _chkInactive;
-    private readonly ComboBox? _cmbDziecko;
+    private readonly ComboBox? _cmbDziecko, _cmbLokalizacja;
+    private const string WszystkieLok = "(wszystkie)", BezLok = "(bez lokalizacji)";
     private readonly Label _lblSummary;
 
     public ObligationsTab(bool zajecia)
@@ -31,6 +33,14 @@ public class ObligationsTab : UserControl
             _cmbDziecko.SelectedIndexChanged += (_, _) => RefreshData();
             top.Controls.Add(_cmbDziecko);
         }
+        else
+        {
+            top.Controls.Add(Ui.Lbl("Lokalizacja:"));
+            _cmbLokalizacja = Ui.Podpowiedz(new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190, Margin = new Padding(3, 6, 3, 3) },
+                "Pokaż tylko rachunki z wybranej lokalizacji (domu / mieszkania). Lokalizację ustawiasz w edycji rachunku.");
+            _cmbLokalizacja.SelectedIndexChanged += (_, _) => RefreshData();
+            top.Controls.Add(_cmbLokalizacja);
+        }
         _chkInactive = new CheckBox { Text = "Pokaż nieaktywne", AutoSize = true, Margin = new Padding(15, 9, 3, 3) };
         _chkInactive.CheckedChanged += (_, _) => RefreshData();
         top.Controls.Add(_chkInactive);
@@ -46,6 +56,7 @@ public class ObligationsTab : UserControl
         else
         {
             Ui.Col(_grid, "Kategoria", 110);
+            Ui.Col(_grid, "Lokalizacja", 100);
             Ui.Col(_grid, "Dziecko", 60);
         }
         Ui.Col(_grid, "Kwota", 75, right: true);
@@ -91,11 +102,13 @@ public class ObligationsTab : UserControl
         {
             string? keepId = Selected?.Id;
             var dzieckoId = (_cmbDziecko?.SelectedItem as Dziecko)?.Id ?? "";
+            string lok = Ui.WypelnijLokalizacje(_cmbLokalizacja, WszystkieLok, BezLok);
 
             var list = Repo.GetZobowiazania()
                 .Where(z => (z.Kategoria == Ui.KatZajecia) == _zajecia)
                 .Where(z => _chkInactive.Checked || z.Aktywne)
                 .Where(z => dzieckoId == "" || z.DzieckoId == dzieckoId)
+                .Where(z => lok == WszystkieLok || (lok == BezLok ? z.Lokalizacja.Length == 0 : z.Lokalizacja == lok))
                 .ToList();
 
             _grid.Rows.Clear();
@@ -103,11 +116,12 @@ public class ObligationsTab : UserControl
             {
                 var vals = new List<object>{ z.Nazwa };
                 if (_zajecia) vals.AddRange(new object[] { z.DzieckoImie, z.Harmonogram, z.Miejsce });
-                else vals.AddRange(new object[] { z.Kategoria, z.DzieckoImie });
+                else vals.AddRange(new object[] { z.Kategoria, z.Lokalizacja, z.DzieckoImie });
                 vals.AddRange(new object[]
                 {
-                    Ui.Money(z.Kwota), Ui.Cykl(z.CoIleMiesiecy),
-                    z.CoIleMiesiecy > 0 ? z.DzienPlatnosci.ToString() : "",
+                    Ui.Money(z.Kwota),
+                    z.CoIleMiesiecy == Zobowiazanie.CyklWybraneMiesiace ? $"Miesiące: {z.Harmonogram}" : Ui.Cykl(z.CoIleMiesiecy),
+                    z.CoIleMiesiecy != 0 ? z.DzienPlatnosci.ToString() : "",
                     Ui.Date(z.DataStartu), Ui.Date(z.DataKonca), z.Odbiorca, z.NrKonta, z.Uwagi
                 });
                 int i = _grid.Rows.Add(vals.ToArray());
@@ -123,8 +137,15 @@ public class ObligationsTab : UserControl
 
             var aktywne = list.Where(z => z.Aktywne).ToList();
             decimal mies = aktywne.Sum(z => z.KosztMiesieczny);
-            _lblSummary.Text = $"Aktywnych pozycji: {aktywne.Count}    " +
-                               $"Średni koszt miesięczny: {Ui.Money(mies)}    Rocznie: {Ui.Money(mies * 12)}";
+            decimal coMiesiac = aktywne.Where(z => z.CoIleMiesiecy == 1).Sum(z => z.Kwota);
+            string tekst = $"Aktywnych pozycji: {aktywne.Count}    Suma rachunków co miesiąc: {Ui.Money(coMiesiac)}    " +
+                           $"Średnio miesięcznie (z kwartalnymi, rocznymi itd.): {Ui.Money(mies)}    Rocznie: {Ui.Money(mies * 12)}";
+            // przy „wszystkich” lokalizacjach – także sumy dla każdej
+            if (!_zajecia && lok == WszystkieLok && aktywne.Any(z => z.Lokalizacja.Length > 0))
+                tekst += "\n" + string.Join("    ", aktywne.GroupBy(z => z.Lokalizacja.Length > 0 ? z.Lokalizacja : BezLok)
+                    .OrderBy(g => g.Key == BezLok).ThenBy(g => g.Key)
+                    .Select(g => $"{g.Key}: {Ui.Money(g.Sum(z => z.KosztMiesieczny))}/mies."));
+            _lblSummary.Text = tekst;
         }
         catch (Exception ex) { Ui.Error(this, ex); }
     }
