@@ -157,4 +157,169 @@ public static class RepoOperacje
         var uzyte = x.Query("SELECT DISTINCT Kategoria FROM Operacje WHERE Usuniete = 0 AND Kategoria <> ''", r => r.GetString(0));
         return Slowniki.KategorieWydatkow.Concat(Slowniki.Kategorie).Concat(uzyte).Distinct().OrderBy(k => k, StringComparer.CurrentCulture).ToList();
     }
+
+    // ------------------------------------------------------------ operacja → rachunek / zajęcia / płatność
+
+    /// <summary>
+    /// Nowe zobowiązanie (rachunek albo zajęcia dziecka) wypełnione danymi z operacji: nazwa i odbiorca z kontrahenta,
+    /// kwota, numer konta, dzień płatności z daty operacji, start od miesiąca operacji, co miesiąc.
+    /// Do poprawienia w formularzu, potem <see cref="PrzypiszDoZobowiazania"/>.
+    /// </summary>
+    public static Zobowiazanie NoweZobowiazanie(Operacja o, bool zajecia)
+    {
+        string kto = o.Kontrahent.Split('|')[0].Trim();
+        bool przelew = Kategoryzacja.Przelew(o);
+        if (!przelew || kto.Contains("VeloBank", StringComparison.OrdinalIgnoreCase)) kto = "";
+        // przy płatnościach kartą nazwa sklepu jest w tytule, np. „Spotify P48D0B8051, Stockholm, SE” → „Spotify”
+        string nazwa = kto.Length > 0 ? kto : NazwaSklepu(o.Opis);
+        if (nazwa.Length > 60) nazwa = nazwa[..60].TrimEnd();
+        string kat = zajecia ? Slowniki.KatZajecia
+            : o.Kategoria == "Subskrypcje" ? "Abonamenty"
+            : Slowniki.Kategorie.Contains(o.Kategoria) ? o.Kategoria
+            : KategoriaRachunku(nazwa + " " + o.Tytul);
+        return new Zobowiazanie
+        {
+            Nazwa = nazwa,
+            Kategoria = kat,
+            Kwota = Math.Abs(o.Kwota),
+            DzienPlatnosci = o.DataOperacji.Day,
+            CoIleMiesiecy = 1,
+            DataStartu = new DateTime(o.DataOperacji.Year, o.DataOperacji.Month, Math.Min(o.DataOperacji.Day, 28)),
+            Odbiorca = kto.Length > 0 ? kto : nazwa,
+            NrKonta = przelew ? o.NrKonta : "",
+            Uwagi = o.Tytul.Length > 0 && o.Tytul != nazwa ? "Tytuł przelewu: " + o.Tytul : "",
+        };
+    }
+
+    private static readonly (string Kategoria, string[] Slowa)[] RegulyRachunkow =
+    {
+        ("Prąd", new[] { "fortum", "tauron", "pge ", "enea", "energa", "innogy", "e.on", "eon polska", "prąd", "energi" }),
+        ("Gaz", new[] { "pgnig", "gazownia", "polska spółka gazownictwa", " gaz" }),
+        ("Ogrzewanie", new[] { "opec", "veolia", "ciepł", "pec ", "mpec" }),
+        ("Woda i ścieki", new[] { "wodociąg", "mpwik", "pwik", "wod-kan", "woda" }),
+        ("Internet / TV / telefon", new[] { "vectra", "orange", "play ", "p4 sp", "plus ", "polkomtel", "t-mobile", "upc", "netia", "inea", "canal+", "polsat" }),
+        ("Wywóz śmieci", new[] { "odpady", "śmieci", "smieci" }),
+        ("Ubezpieczenie", new[] { "pzu", "warta", "ergo hestia", "allianz", "generali", "ubezpiecz" }),
+        ("Czynsz / administracja", new[] { "wspólnota", "spółdzielnia", "czynsz", "administrac" }),
+        ("Kredyt / pożyczka", new[] { "rata", "kredyt", "pożyczk" }),
+    };
+
+    private static string KategoriaRachunku(string tekst)
+    {
+        string t = " " + tekst.ToLowerInvariant() + " ";
+        return RegulyRachunkow.FirstOrDefault(r => r.Slowa.Any(t.Contains)).Kategoria ?? "Inne";
+    }
+
+    private static string NazwaSklepu(string opis)
+    {
+        string pierwsza = opis.Split(',')[0];
+        var slowa = pierwsza.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => !w.Any(char.IsDigit) && w != "*").ToList();
+        string n = string.Join(' ', slowa).Trim(' ', '*', '-', '.');
+        return n.Length >= 2 ? n : opis.Trim();
+    }
+
+    /// <summary>
+    /// Oznacza jako opłaconą płatność zobowiązania z miesiąca operacji (tworzy ją, jeśli jej nie ma – np. dla miesięcy
+    /// sprzed założenia zobowiązania) i wiąże z nią operację.
+    /// </summary>
+    public static void PrzypiszDoZobowiazania(Operacja o, Zobowiazanie z)
+    {
+        int rok = o.DataOperacji.Year, mies = o.DataOperacji.Month;
+        // jednorazowe: płatność jest w miesiącu terminu
+        if (z.CoIleMiesiecy <= 0) { rok = z.DataStartu.Year; mies = z.DataStartu.Month; }
+        DateTime termin = z.TerminW(rok, mies) ?? o.DataOperacji.Date;
+        string pid = Platnosc.MakeId(z.Id, rok, mies);
+
+        using (var x = Repo.Open(true))
+        {
+            long ts = Database.NowMs();
+            x.Exec("""
+                INSERT INTO Platnosci (Id, ZobowiazanieId, Rok, Miesiac, Termin, KwotaGr, Oplacone, DataZaplaty, Auto, Zmieniono, Usuniete, DoWyslania)
+                VALUES ($id, $z, $r, $m, $t, $k, 1, $dz, 0, $ts, 0, 1)
+                ON CONFLICT(Id) DO NOTHING
+                """, ("$id", pid), ("$z", z.Id), ("$r", rok), ("$m", mies), ("$t", D(termin)),
+                ("$k", Repo.Gr(Math.Abs(o.Kwota))), ("$dz", D(o.DataOperacji)), ("$ts", ts));
+            Powiaz(x, o, pid, z.Id, z.Kategoria, z.NrKonta, ts);
+            x.Commit();
+        }
+        Repo.RaiseChanged();
+    }
+
+    /// <summary>Wiąże operację z istniejącą płatnością z listy: płatność dostaje datę i kwotę z wyciągu.</summary>
+    public static void PrzypiszDoPlatnosci(Operacja o, Platnosc p)
+    {
+        using (var x = Repo.Open(true))
+        {
+            Powiaz(x, o, p.Id, p.ZobowiazanieId, p.Kategoria, p.NrKonta, Database.NowMs());
+            x.Commit();
+        }
+        Repo.RaiseChanged();
+    }
+
+    private static void Powiaz(Repo.Ctx x, Operacja o, string platnoscId, string zobowiazanieId, string kategoria, string nrKonta, long ts)
+    {
+        if (o.PlatnoscId is string stara && stara != platnoscId) OdlaczPlatnosc(x, stara, ts);
+
+        x.Exec("""
+            UPDATE Platnosci SET Oplacone=1, DataZaplaty=$d, KwotaGr=$k, Usuniete=0, Auto=0, Zmieniono=$ts, DoWyslania=1
+            WHERE Id=$id
+            """, ("$d", D(o.DataOperacji)), ("$k", Repo.Gr(Math.Abs(o.Kwota))), ("$ts", ts), ("$id", platnoscId));
+        x.Exec("UPDATE Operacje SET PlatnoscId=$p, Kategoria=$kat, Zmieniono=$ts, DoWyslania=1 WHERE Id=$id",
+            ("$p", platnoscId), ("$kat", kategoria), ("$ts", ts), ("$id", o.Id));
+        // numer konta odbiorcy z przelewu – następnym razem import dopasuje pewnie
+        if (nrKonta.Length == 0 && Kategoryzacja.Przelew(o) && o.NrKonta.Length > 0)
+            x.Exec("""
+                UPDATE Zobowiazania SET NrKonta=$nr, Zmieniono=$ts, DoWyslania=1
+                WHERE Id=$id AND (NrKonta IS NULL OR NrKonta='')
+                """, ("$nr", o.NrKonta), ("$ts", ts), ("$id", zobowiazanieId));
+        o.PlatnoscId = platnoscId;
+        o.Kategoria = kategoria;
+    }
+
+    /// <summary>Odłącza operację od płatności; płatność wraca do nieopłaconych, operacja do kategorii z reguł.</summary>
+    public static void Odlacz(Operacja o)
+    {
+        if (o.PlatnoscId is not string pid) return;
+        using (var x = Repo.Open(true))
+        {
+            long ts = Database.NowMs();
+            OdlaczPlatnosc(x, pid, ts);
+            o.PlatnoscId = null;
+            o.Kategoria = Kategoryzacja.Kategoria(o);
+            x.Exec("UPDATE Operacje SET PlatnoscId=NULL, Kategoria=$kat, Zmieniono=$ts, DoWyslania=1 WHERE Id=$id",
+                ("$kat", o.Kategoria), ("$ts", ts), ("$id", o.Id));
+            x.Commit();
+        }
+        Repo.RaiseChanged();
+    }
+
+    private static void OdlaczPlatnosc(Repo.Ctx x, string platnoscId, long ts) =>
+        x.Exec("UPDATE Platnosci SET Oplacone=0, DataZaplaty=NULL, Auto=0, Zmieniono=$ts, DoWyslania=1 WHERE Id=$id",
+            ("$ts", ts), ("$id", platnoscId));
+
+    /// <summary>
+    /// Nieopłacone płatności, które ta operacja mogłaby opłacić: termin do 60 dni od operacji,
+    /// najpierw najbardziej podobne (kwota, nazwa, data).
+    /// </summary>
+    public static List<Platnosc> PlatnosciDoPrzypisania(Operacja o)
+    {
+        decimal kwota = Math.Abs(o.Kwota);
+        string tekst = (o.Kontrahent + " " + o.Tytul).ToLowerInvariant();
+        return Repo.GetNieoplacone()
+            .Where(p => Math.Abs((p.Termin - o.DataOperacji).TotalDays) <= 60)
+            .OrderByDescending(p =>
+                (p.Kwota == kwota ? 30 : p.Kwota > 0 && Math.Abs(p.Kwota - kwota) <= p.Kwota * 0.2m ? 15 : 0)
+                + (p.NrKonta.Length > 0 && p.NrKonta == o.NrKonta ? 50 : 0)
+                + (tekst.Contains(p.Nazwa.ToLowerInvariant()) || (p.Odbiorca.Length > 2 && tekst.Contains(p.Odbiorca.ToLowerInvariant())) ? 20 : 0)
+                - Math.Abs((p.Termin - o.DataOperacji).TotalDays) / 2)
+            .ToList();
+    }
+
+    /// <summary>Płatność, którą opłaca operacja (do opisu), albo null.</summary>
+    public static Platnosc? OplacanaPlatnosc(string? platnoscId)
+    {
+        if (platnoscId is null) return null;
+        using var x = Repo.Open();
+        return x.Query(Repo.PSelectSql + " AND p.Id=$id", Repo.ReadPlatnosc, ("$id", platnoscId)).FirstOrDefault();
+    }
 }

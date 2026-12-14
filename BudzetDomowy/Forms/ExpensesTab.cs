@@ -49,6 +49,21 @@ public class ExpensesTab : UserControl
         Ui.Col(_gridOp, "Bank", 70);
         Ui.Col(_gridOp, "Opłaca rachunek", 60);
         _gridOp.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) ZmienKategorie(); };
+        var menuOp = new ContextMenuStrip();
+        menuOp.Items.Add("Zmień kategorię...", null, (_, _) => ZmienKategorie());
+        menuOp.Items.Add(new ToolStripSeparator());
+        menuOp.Items.Add("Dodaj jako rachunek / zobowiązanie...", null, (_, _) => DodajZobowiazanie(false));
+        menuOp.Items.Add("Dodaj jako zajęcia dziecka...", null, (_, _) => DodajZobowiazanie(true));
+        menuOp.Items.Add("Przypisz do płatności z listy...", null, (_, _) => PrzypiszDoPlatnosci());
+        var odlacz = menuOp.Items.Add("Odłącz od płatności", null, (_, _) => Odlacz());
+        menuOp.Opening += (_, _) => odlacz.Enabled = (_gridOp.CurrentRow?.Tag as Operacja)?.PlatnoscId is not null;
+        _gridOp.ContextMenuStrip = menuOp;
+        // prawy przycisk zaznacza wiersz pod kursorem
+        _gridOp.CellMouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right && e.RowIndex >= 0)
+                _gridOp.CurrentCell = _gridOp.Rows[e.RowIndex].Cells[Math.Max(0, e.ColumnIndex)];
+        };
 
         var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         split.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 340));
@@ -58,11 +73,15 @@ public class ExpensesTab : UserControl
 
         var bottom = Ui.Bar(DockStyle.Bottom);
         bottom.Controls.Add(Ui.Btn("Zmień kategorię...", (_, _) => ZmienKategorie()));
+        bottom.Controls.Add(Ui.Btn("➕ Jako rachunek...", (_, _) => DodajZobowiazanie(false)));
+        bottom.Controls.Add(Ui.Btn("➕ Jako zajęcia...", (_, _) => DodajZobowiazanie(true)));
+        bottom.Controls.Add(Ui.Btn("🔗 Przypisz do płatności...", (_, _) => PrzypiszDoPlatnosci()));
         _lblSummary = Ui.Lbl("", bold: true);
         bottom.Controls.Add(_lblSummary);
 
         var help = Ui.Bar(DockStyle.Bottom);
-        help.Controls.Add(Ui.Lbl("Kliknięcie kategorii po lewej pokazuje tylko jej operacje. Podwójne kliknięcie operacji = zmiana kategorii. " +
+        help.Controls.Add(Ui.Lbl("Kliknięcie kategorii po lewej pokazuje tylko jej operacje. Podwójne kliknięcie operacji = zmiana kategorii, prawy przycisk = więcej opcji " +
+                                 "(rachunek, zajęcia, przypisanie do płatności). " +
                                  "Przelewy własne (między swoimi kontami) nie liczą się do wydatków ani wpływów."));
 
         Controls.Add(split);
@@ -154,5 +173,94 @@ public class ExpensesTab : UserControl
         if (f.ShowDialog(FindForm()) != DialogResult.OK || string.IsNullOrWhiteSpace(cmb.Text)) return;
         RepoOperacje.SetKategoria(o.Id, cmb.Text);
         RefreshData();
+    }
+
+    private Operacja? Wybrana()
+    {
+        if (_gridOp.CurrentRow?.Tag is Operacja o) return o;
+        Ui.Info(FindForm()!, "Najpierw zaznacz operację na liście.");
+        return null;
+    }
+
+    private void PoZmianie()
+    {
+        RefreshData();
+        Zaimportowano?.Invoke();
+    }
+
+    /// <summary>Nowy rachunek albo zajęcia z danymi z operacji; ta operacja od razu opłaca płatność z jej miesiąca.</summary>
+    private void DodajZobowiazanie(bool zajecia)
+    {
+        if (Wybrana() is not Operacja o) return;
+        if (o.Kwota > 0 && !Ui.Confirm(FindForm()!, "To jest wpływ, nie wydatek. Mimo to utworzyć z niego " + (zajecia ? "zajęcia?" : "rachunek?"))) return;
+        if (o.PlatnoscId is not null && !Ui.Confirm(FindForm()!, "Ta operacja opłaca już inną płatność. Przenieść ją do nowej pozycji?")) return;
+        try
+        {
+            using var f = new ObligationForm(RepoOperacje.NoweZobowiazanie(o, zajecia), zajecia, nowe: true);
+            if (f.ShowDialog(FindForm()) != DialogResult.OK) return;
+            Repo.SaveZobowiazanie(f.Result);
+            RepoOperacje.PrzypiszDoZobowiazania(o, f.Result);
+            PoZmianie();
+            Ui.Info(FindForm()!, $"Dodano {(zajecia ? "zajęcia" : "rachunek")} „{f.Result.Nazwa}”.\n" +
+                                 $"Płatność z {Ui.MonthName(o.DataOperacji.Year, o.DataOperacji.Month)} oznaczono jako opłaconą tą operacją.\n\n" +
+                                 "Kolejne miesiące pojawią się w zakładce „Płatności miesiąca”, a następne wyciągi same je opłacą.");
+        }
+        catch (Exception ex) { Ui.Error(FindForm()!, ex); }
+    }
+
+    /// <summary>Wybór nieopłaconej płatności z listy, którą opłaca ta operacja.</summary>
+    private void PrzypiszDoPlatnosci()
+    {
+        if (Wybrana() is not Operacja o) return;
+        var lista = RepoOperacje.PlatnosciDoPrzypisania(o);
+        if (lista.Count == 0)
+        {
+            Ui.Info(FindForm()!, "Nie ma nieopłaconych płatności z terminem w pobliżu tej operacji (±60 dni).\n" +
+                                 "Możesz dodać nowy rachunek albo zajęcia z tej operacji.");
+            return;
+        }
+        using var f = new Form
+        {
+            Text = "Przypisz operację do płatności", StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false,
+            MinimizeBox = false, Size = new Size(760, 420), Padding = new Padding(10)
+        };
+        var g = Ui.Grid();
+        Ui.Col(g, "Termin", 70);
+        Ui.Col(g, "Nazwa", 200);
+        Ui.Col(g, "Kwota", 80, right: true);
+        Ui.Col(g, "Dziecko", 80);
+        Ui.Col(g, "Kategoria", 110);
+        foreach (var p in lista) g.Rows[g.Rows.Add(Ui.Date(p.Termin), p.Nazwa, Ui.Money(p.Kwota), p.DzieckoImie, p.Kategoria)].Tag = p;
+        var top = Ui.Bar(DockStyle.Top);
+        top.Controls.Add(Ui.Lbl($"{Ui.Date(o.DataOperacji)}   {Ui.Money(o.Kwota)}   {o.Opis}", bold: true));
+        var bottom = Ui.Bar(DockStyle.Bottom);
+        var ok = new Button { Text = "Przypisz", DialogResult = DialogResult.OK, AutoSize = true };
+        bottom.Controls.Add(ok);
+        bottom.Controls.Add(Ui.Lbl("Płatność zostanie oznaczona jako opłacona z datą i kwotą z wyciągu. Najbardziej pasujące są na górze."));
+        g.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) f.DialogResult = DialogResult.OK; };
+        f.Controls.Add(g);
+        f.Controls.Add(top);
+        f.Controls.Add(bottom);
+        f.AcceptButton = ok;
+        if (f.ShowDialog(FindForm()) != DialogResult.OK || g.CurrentRow?.Tag is not Platnosc wybrana) return;
+        try
+        {
+            RepoOperacje.PrzypiszDoPlatnosci(o, wybrana);
+            PoZmianie();
+        }
+        catch (Exception ex) { Ui.Error(FindForm()!, ex); }
+    }
+
+    private void Odlacz()
+    {
+        if (Wybrana() is not Operacja o || o.PlatnoscId is null) return;
+        var p = RepoOperacje.OplacanaPlatnosc(o.PlatnoscId);
+        if (!Ui.Confirm(FindForm()!, $"Odłączyć operację od płatności „{p?.Nazwa}” ({Ui.Date(p?.Termin)})?\nPłatność wróci do nieopłaconych.")) return;
+        try
+        {
+            RepoOperacje.Odlacz(o);
+            PoZmianie();
+        }
+        catch (Exception ex) { Ui.Error(FindForm()!, ex); }
     }
 }

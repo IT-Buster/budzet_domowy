@@ -64,6 +64,10 @@ Import historii rachunku w CSV z **VeloBanku** („Historia rachunku …csv”) 
 - **Wszystkie operacje** (zakupy kartą i BLIK, przelewy, wpływy) trafiają do zakładki z kategorią dobraną automatycznie po nazwie sklepu i rodzaju operacji: spożywcze, jedzenie na mieście, zakupy internetowe, paliwo i transport, subskrypcje itd. Kategorię można zmienić podwójnym kliknięciem (albo dotknięciem na telefonie), także na własną.
 - **Opłacanie rachunków:** program sam szuka przelewów pasujących do nieopłaconych płatności z listy rachunków: po numerze konta odbiorcy, kwocie, nazwie i dacie (do 20 dni przed terminem i 35 dni po nim). Przed zapisem pokazuje listę propozycji; pewne są zaznaczone od razu. Zatwierdzona płatność dostaje datę i kwotę z wyciągu. Jeśli przy zobowiązaniu nie było numeru konta, program go zapamiętuje, więc następnym razem dopasowanie jest pewne.
 - **Bez dubli:** każda operacja ma identyfikator liczony z jej treści, więc ponowny import tego samego albo nakładającego się pliku dodaje tylko nowe operacje. Operacje jeszcze niezaksięgowane (blokady kartowe) są pomijane i wejdą z następnym wyciągiem.
+- **Operacja → rachunek, zajęcia albo płatność** (prawy przycisk na operacji, przyciski pod listą; na telefonie dotknięcie operacji):
+  - **Dodaj jako rachunek / zobowiązanie** albo **jako zajęcia dziecka** – otwiera formularz wypełniony z operacji (nazwa odbiorcy lub sklepu, kwota, numer konta, dzień płatności, kategoria zgadnięta po nazwie, np. Fortum → Prąd). Po zapisie ta operacja od razu opłaca płatność ze swojego miesiąca, a kolejne miesiące pojawią się w „Płatnościach” i następne wyciągi opłacą je same.
+  - **Przypisz do płatności z listy** – wybór nieopłaconej płatności (najbardziej pasujące na górze); płatność dostaje datę i kwotę z wyciągu.
+  - **Odłącz od płatności** – cofa przypisanie, płatność wraca do nieopłaconych.
 - **Przelewy własne** (między swoimi kontami) są pokazywane, ale nie liczą się do wydatków ani wpływów.
 - Operacje synchronizują się jak reszta danych, więc po imporcie na komputerze widać je też na telefonie (zakładka **Wydatki**).
 

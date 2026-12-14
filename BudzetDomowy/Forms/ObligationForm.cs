@@ -16,7 +16,8 @@ public class ObligationForm : Form
     private readonly CheckBox _chkKoniec, _chkAktywne;
     private readonly Label _lblStart;
 
-    public ObligationForm(Zobowiazanie? z, bool zajecia)
+    /// <param name="nowe">true = z to wstępnie wypełnione nowe zobowiązanie (np. z operacji z wyciągu)</param>
+    public ObligationForm(Zobowiazanie? z, bool zajecia, bool nowe = false)
     {
         _zajecia = zajecia;
         Result = z?.Clone() ?? new Zobowiazanie
@@ -27,7 +28,7 @@ public class ObligationForm : Form
         };
 
         string co = zajecia ? "zajęcia" : "zobowiązanie";
-        Text = z == null ? $"Nowe {co}" : $"Edycja: {z.Nazwa}";
+        Text = z == null || nowe ? $"Nowe {co}" : $"Edycja: {z.Nazwa}";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = MinimizeBox = false;

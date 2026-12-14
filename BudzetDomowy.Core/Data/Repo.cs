@@ -342,6 +342,9 @@ public static class Repo
         WHERE p.Usuniete = 0
         """;
 
+    internal static string PSelectSql => PSelect;
+    internal static Platnosc ReadPlatnosc(SqliteDataReader r) => ReadP(r);
+
     private static Platnosc ReadP(SqliteDataReader r) => new()
     {
         Id = r.GetString(0),

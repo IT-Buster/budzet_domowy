@@ -18,9 +18,13 @@ public class ObligationPage : ContentPage
     private readonly Switch _maKoniec, _aktywne;
     private readonly List<Dziecko> _dzieci;
 
-    public ObligationPage(Zobowiazanie? z, bool zajecia)
+    private readonly Action<Zobowiazanie>? _poZapisie;
+
+    /// <param name="poZapisie">dla nowej pozycji wypełnionej z operacji z wyciągu: co zrobić po zapisaniu (opłacić płatność tą operacją)</param>
+    public ObligationPage(Zobowiazanie? z, bool zajecia, Action<Zobowiazanie>? poZapisie = null)
     {
-        _nowe = z == null;
+        _poZapisie = poZapisie;
+        _nowe = z == null || poZapisie != null;
         _zajecia = zajecia;
         _z = z?.Clone() ?? new Zobowiazanie
         {
@@ -150,6 +154,7 @@ public class ObligationPage : ContentPage
         _z.Aktywne = _aktywne.IsToggled;
 
         Repo.SaveZobowiazanie(_z);
+        _poZapisie?.Invoke(_z);
         await Navigation.PopAsync();
     }
 
