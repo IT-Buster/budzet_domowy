@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Buduje instalatory Budżetu domowego i (opcjonalnie) publikuje wydanie na GitHubie.
 

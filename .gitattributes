@@ -1,0 +1,2 @@
+# Skrypty PowerShell z BOM i CRLF – Windows PowerShell 5.1 bez BOM czyta UTF-8 jako ANSI i psuje polskie znaki
+*.ps1 text eol=crlf
