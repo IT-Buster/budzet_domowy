@@ -67,6 +67,10 @@ Import historii rachunku w CSV z **VeloBanku** („Historia rachunku …csv”) 
 - **Przelewy własne** (między swoimi kontami) są pokazywane, ale nie liczą się do wydatków ani wpływów.
 - Operacje synchronizują się jak reszta danych, więc po imporcie na komputerze widać je też na telefonie (zakładka **Wydatki**).
 
+#### Import automatyczny (HP 630)
+
+Nie trzeba importować ręcznie: wystarczy wrzucić plik CSV z banku do folderu **Wyciagi** na Dysku Google albo wysłać go sobie mailem jako załącznik. Usługa `budzet-importer` na serwerze domowym HP 630 co godzinę sprawdza folder i Gmaila, wczytuje nowe pliki i wysyła operacje na serwer. Przelewy opłacające rachunki oznacza tylko przy pewnym dopasowaniu (numer konta albo kwota i nazwa); niepewne zostają do ręcznego oznaczenia. Zaszyfrowanych PDF z banków nie czyta. Opis i wdrożenie: [BudzetDomowy.Importer/README.md](BudzetDomowy.Importer/README.md).
+
 ### Aktualizacje
 
 Od wersji 0.2.0 program sam sprawdza (najwyżej raz na dobę, przy starcie), czy na GitHubie jest nowsze [wydanie](https://github.com/IT-Buster/budzet_domowy/releases). Ręcznie: **Pomoc → Sprawdź aktualizacje** na Windows, przycisk **Sprawdź aktualizacje** w zakładce **Więcej** na telefonie. Można wybrać „Zaktualizuj teraz”, „Później” albo „Pomiń tę wersję”.
@@ -148,6 +152,8 @@ BudzetDomowy.Mobile/        aplikacja na Androida (.NET MAUI)
 └── Platforms/Android/      manifest, aktywność
 
 server/                     Cloudflare Worker + D1 (TypeScript), opis w server/README.md
+
+BudzetDomowy.Importer/      automatyczny import wyciągów z Dysku Google i Gmaila (Docker na HP 630)
 
 BudzetDomowy/               aplikacja Windows (WinForms)
 ├── Program.cs              start aplikacji, kultura pl-PL, inicjalizacja bazy i synchronizacji

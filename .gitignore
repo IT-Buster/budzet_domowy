@@ -10,3 +10,7 @@ publish/
 # wyciągi bankowe – prywatne dane, nigdy do repozytorium
 *.csv
 wyciagi/
+
+# sekrety importera
+.env
+drive.json

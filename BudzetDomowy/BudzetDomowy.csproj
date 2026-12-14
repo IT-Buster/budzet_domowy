@@ -10,7 +10,7 @@
     <AssemblyName>BudzetDomowy</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
-    <Version>0.2.1</Version>
+    <Version>0.3.0</Version>
     <Product>Budżet domowy</Product>
     <!-- „jeden plik .exe” (PublishSingleFile) naprawdę jednym plikiem: z biblioteką SQLite (e_sqlite3.dll) w środku
          i skompresowany. Samoaktualizacja podmienia tylko ten plik, więc nic nie może leżeć obok niego. -->

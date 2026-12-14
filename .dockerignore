@@ -1,0 +1,11 @@
+.git
+**/bin
+**/obj
+publish
+server
+BudzetDomowy
+BudzetDomowy.Mobile
+**/.env
+**/*.json.key
+*.csv
+wyciagi
