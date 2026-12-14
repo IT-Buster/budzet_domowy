@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="BudzetDomowy.Core/BudzetDomowy.Core.csproj" />
+  <Project Path="BudzetDomowy.Importer/BudzetDomowy.Importer.csproj" />
   <Project Path="BudzetDomowy.Mobile/BudzetDomowy.Mobile.csproj" />
   <Project Path="BudzetDomowy/BudzetDomowy.csproj" />
 </Solution>

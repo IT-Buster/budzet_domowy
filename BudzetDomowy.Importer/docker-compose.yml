@@ -1,0 +1,27 @@
+# Budżet domowy – automatyczny import wyciągów (Dysk Google „Wyciagi” + Gmail) do bazy na budzet.bekapeka.org.
+# Wdrożenie: patrz BudzetDomowy.Importer/README.md. Bez portów – usługa tylko wysyła dane.
+services:
+  budzet-importer:
+    build:
+      context: ..
+      dockerfile: BudzetDomowy.Importer/Dockerfile
+    image: budzet-importer:local
+    container_name: budzet-importer
+    env_file: [.env]
+    environment:
+      BAZA: /data/budzet.db
+      DRIVE_KLUCZ: /run/secrets/drive.json
+    volumes:
+      - dane:/data   # mała baza importera (kopia danych z serwera + lista przetworzonych plików)
+      - ${DRIVE_KLUCZ_PLIK:-./drive.json}:/run/secrets/drive.json:ro
+    restart: unless-stopped
+    logging: { options: { max-size: "1m", max-file: "3" } }
+
+volumes:
+  dane:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.8.0/24
