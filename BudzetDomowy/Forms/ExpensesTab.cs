@@ -2,14 +2,25 @@ using BudzetDomowy.Data;
 
 namespace BudzetDomowy.Forms;
 
-/// <summary>Zakładka „Wydatki”: wszystkie operacje z wyciągów w miesiącu, sumy wg kategorii, zmiana kategorii.</summary>
+/// <summary>
+/// Zakładka „Wydatki”: operacje z wyciągów w miesiącu, sumy wg kategorii, wyszukiwanie, filtr kwoty, sortowanie
+/// (kliknięcie nagłówka kolumny), zmiana kategorii i zamiana operacji w rachunek / zajęcia / opłatę płatności.
+/// </summary>
 public class ExpensesTab : UserControl
 {
     private int _ym = Repo.CurrentYm;
     private bool _pierwszyRaz = true;
     private string? _kategoria;
-    private readonly Label _lblMonth, _lblSummary;
+    private readonly Label _lblMonth, _lblSummary, _lblFiltr;
     private readonly DataGridView _gridKat, _gridOp;
+    private readonly TextBox _szukaj, _kwotaOd, _kwotaDo;
+    private readonly CheckBox _wszystkieMiesiace;
+    private readonly System.Windows.Forms.Timer _opoznienie = new() { Interval = 300 };
+    private SortOperacji _sort = SortOperacji.Data;
+    private bool _malejaco = true;
+
+    /// <summary>Wiersz „Wszystkie” na liście kategorii (zamiast filtra kategorii).</summary>
+    private const string Wszystkie = "\u0001wszystkie";
 
     /// <summary>Wywoływane po imporcie (żeby odświeżyć inne zakładki – płatności mogły zostać opłacone).</summary>
     public event Action? Zaimportowano;
@@ -26,6 +37,28 @@ public class ExpensesTab : UserControl
         top.Controls.Add(Ui.Btn("Bieżący miesiąc", (_, _) => { _ym = Repo.CurrentYm; _kategoria = null; RefreshData(); }));
         top.Controls.Add(Ui.Btn("📥 Importuj wyciąg z banku...", (_, _) => Importuj()));
 
+        // filtry: wyszukiwanie i kwota od–do (zmiany stosowane chwilę po wpisaniu)
+        var filtr = Ui.Bar(DockStyle.Top);
+        _szukaj = new TextBox { Width = 230, PlaceholderText = "np. biedronka, allegro, vectra" };
+        _kwotaOd = new TextBox { Width = 80, PlaceholderText = "od" };
+        _kwotaDo = new TextBox { Width = 80, PlaceholderText = "do" };
+        _wszystkieMiesiace = new CheckBox { Text = "we wszystkich miesiącach", AutoSize = true, Margin = new Padding(10, 8, 3, 3) };
+        _lblFiltr = Ui.Lbl("");
+        _lblFiltr.ForeColor = Color.DarkRed;
+        filtr.Controls.Add(Ui.Lbl("🔍 Szukaj:"));
+        filtr.Controls.Add(_szukaj);
+        filtr.Controls.Add(Ui.Lbl("Kwota od:"));
+        filtr.Controls.Add(_kwotaOd);
+        filtr.Controls.Add(Ui.Lbl("do:"));
+        filtr.Controls.Add(_kwotaDo);
+        filtr.Controls.Add(Ui.Lbl("zł"));
+        filtr.Controls.Add(_wszystkieMiesiace);
+        filtr.Controls.Add(Ui.Btn("Wyczyść filtry", (_, _) => WyczyscFiltry()));
+        filtr.Controls.Add(_lblFiltr);
+        _opoznienie.Tick += (_, _) => { _opoznienie.Stop(); OdswiezOperacje(); };
+        foreach (var t in new[] { _szukaj, _kwotaOd, _kwotaDo }) t.TextChanged += (_, _) => { _opoznienie.Stop(); _opoznienie.Start(); };
+        _wszystkieMiesiace.CheckedChanged += (_, _) => OdswiezOperacje();
+
         // lewa część: kategorie
         _gridKat = Ui.Grid();
         Ui.Col(_gridKat, "Kategoria", 150);
@@ -35,7 +68,7 @@ public class ExpensesTab : UserControl
         {
             if (e.RowIndex < 0) return;
             string? k = _gridKat.Rows[e.RowIndex].Tag as string;
-            _kategoria = k == _kategoria ? null : k;
+            _kategoria = k == Wszystkie || k == _kategoria ? null : k;
             OdswiezOperacje();
         };
 
@@ -49,6 +82,16 @@ public class ExpensesTab : UserControl
         Ui.Col(_gridOp, "Bank", 70);
         Ui.Col(_gridOp, "Opłaca rachunek", 60);
         _gridOp.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) ZmienKategorie(); };
+        // sortowanie: kliknięcie nagłówka (Data, Kwota, Opis, Kategoria); drugie kliknięcie odwraca kolejność
+        var sortowalne = new Dictionary<int, SortOperacji> { [0] = SortOperacji.Data, [1] = SortOperacji.Kwota, [2] = SortOperacji.Opis, [3] = SortOperacji.Kategoria };
+        foreach (var i in sortowalne.Keys) _gridOp.Columns[i].SortMode = DataGridViewColumnSortMode.Programmatic;
+        _gridOp.ColumnHeaderMouseClick += (_, e) =>
+        {
+            if (!sortowalne.TryGetValue(e.ColumnIndex, out var s)) return;
+            _malejaco = s == _sort ? !_malejaco : s is SortOperacji.Data or SortOperacji.Kwota;
+            _sort = s;
+            OdswiezOperacje();
+        };
         var menuOp = new ContextMenuStrip();
         menuOp.Items.Add("Zmień kategorię...", null, (_, _) => ZmienKategorie());
         menuOp.Items.Add(new ToolStripSeparator());
@@ -80,11 +123,12 @@ public class ExpensesTab : UserControl
         bottom.Controls.Add(_lblSummary);
 
         var help = Ui.Bar(DockStyle.Bottom);
-        help.Controls.Add(Ui.Lbl("Kliknięcie kategorii po lewej pokazuje tylko jej operacje. Podwójne kliknięcie operacji = zmiana kategorii, prawy przycisk = więcej opcji " +
-                                 "(rachunek, zajęcia, przypisanie do płatności). " +
+        help.Controls.Add(Ui.Lbl("Kliknięcie kategorii po lewej pokazuje tylko jej operacje („Wszystkie” = cała lista). Kliknięcie nagłówka kolumny sortuje. " +
+                                 "Podwójne kliknięcie operacji = zmiana kategorii, prawy przycisk = więcej opcji (rachunek, zajęcia, przypisanie do płatności). " +
                                  "Przelewy własne (między swoimi kontami) nie liczą się do wydatków ani wpływów."));
 
         Controls.Add(split);
+        Controls.Add(filtr);
         Controls.Add(top);
         Controls.Add(help);
         Controls.Add(bottom);
@@ -104,6 +148,11 @@ public class ExpensesTab : UserControl
 
             var sumy = RepoOperacje.GetSumyKategorii(rok, mies);
             _gridKat.Rows.Clear();
+            if (sumy.Count > 0)
+            {
+                int w = _gridKat.Rows.Add("Wszystkie", "", sumy.Sum(s => s.Liczba));
+                _gridKat.Rows[w].Tag = Wszystkie;
+            }
             foreach (var s in sumy)
             {
                 int i = _gridKat.Rows.Add(s.Kategoria, Ui.Money(s.Suma), s.Liczba);
@@ -115,7 +164,7 @@ public class ExpensesTab : UserControl
             var liczone = sumy.Where(s => s.Kategoria != Slowniki.KatPrzelewWlasny).ToList();
             decimal wydatki = -liczone.Where(s => s.Suma < 0).Sum(s => s.Suma);
             decimal wplywy = liczone.Where(s => s.Suma > 0).Sum(s => s.Suma);
-            _lblSummary.Text = sumy.Count == 0
+            _podsumowanieMiesiaca = sumy.Count == 0
                 ? "Brak operacji w tym miesiącu – zaimportuj wyciąg z banku."
                 : $"Wydatki: {Ui.Money(wydatki)}   •   Wpływy: {Ui.Money(wplywy)}   •   Bilans: {Ui.Money(wplywy - wydatki)}";
             OdswiezOperacje();
@@ -125,18 +174,57 @@ public class ExpensesTab : UserControl
 
     private void OdswiezOperacje()
     {
+        bool okOd = RepoOperacje.TryKwota(_kwotaOd.Text, out var od), okDo = RepoOperacje.TryKwota(_kwotaDo.Text, out var @do);
+        _lblFiltr.Text = okOd && okDo ? "" : "Niepoprawna kwota – wpisz np. 100 albo 49,99";
+
         var (rok, mies) = Repo.FromYm(_ym);
+        var zrodlo = _wszystkieMiesiace.Checked ? RepoOperacje.GetWszystkieOperacje(_kategoria) : RepoOperacje.GetOperacje(rok, mies, _kategoria);
+        var ops = RepoOperacje.Filtruj(zrodlo, _szukaj.Text, okOd ? od : null, okDo ? @do : null, _sort, _malejaco);
+
+        _gridOp.SuspendLayout();
         _gridOp.Rows.Clear();
-        foreach (var o in RepoOperacje.GetOperacje(rok, mies, _kategoria))
+        foreach (var o in ops)
         {
             int i = _gridOp.Rows.Add(Ui.Date(o.DataOperacji), Ui.Money(o.Kwota), o.Opis, o.Kategoria, o.Rodzaj, o.Bank, o.PlatnoscId is null ? "" : "✔");
             _gridOp.Rows[i].Tag = o;
             if (o.Kwota > 0) _gridOp.Rows[i].DefaultCellStyle.ForeColor = Color.DarkGreen;
             if (o.PlatnoscId is not null) _gridOp.Rows[i].DefaultCellStyle.BackColor = Ui.KolorOplacone;
         }
+        _gridOp.ResumeLayout();
+        foreach (DataGridViewColumn c in _gridOp.Columns) c.HeaderCell.SortGlyphDirection = SortOrder.None;
+        int kol = _sort switch { SortOperacji.Kwota => 1, SortOperacji.Opis => 2, SortOperacji.Kategoria => 3, _ => 0 };
+        _gridOp.Columns[kol].HeaderCell.SortGlyphDirection = _malejaco ? SortOrder.Descending : SortOrder.Ascending;
+
         foreach (DataGridViewRow r in _gridKat.Rows)
-            r.DefaultCellStyle.Font = (r.Tag as string) == _kategoria ? new Font(_gridKat.Font, FontStyle.Bold) : _gridKat.Font;
+        {
+            bool wybrana = (r.Tag as string) == (_kategoria ?? Wszystkie);
+            r.DefaultCellStyle.Font = wybrana ? new Font(_gridKat.Font, FontStyle.Bold) : _gridKat.Font;
+            r.DefaultCellStyle.BackColor = wybrana ? Color.FromArgb(225, 236, 250) : Color.Empty;
+        }
+        _gridKat.ClearSelection();
         _gridOp.ClearSelection();
+
+        bool filtry = _szukaj.Text.Trim().Length > 0 || od is not null || @do is not null || _wszystkieMiesiace.Checked || _kategoria is not null;
+        if (filtry)
+        {
+            decimal wyd = -ops.Where(o => o.Kwota < 0 && o.Kategoria != Slowniki.KatPrzelewWlasny).Sum(o => o.Kwota);
+            decimal wpl = ops.Where(o => o.Kwota > 0 && o.Kategoria != Slowniki.KatPrzelewWlasny).Sum(o => o.Kwota);
+            _lblSummary.Text = $"Pokazano {ops.Count} operacji" + (_kategoria is null ? "" : $" ({_kategoria})") +
+                               (_wszystkieMiesiace.Checked ? " ze wszystkich miesięcy" : "") +
+                               $"   •   wydatki {Ui.Money(wyd)}   •   wpływy {Ui.Money(wpl)}";
+        }
+        else _lblSummary.Text = _podsumowanieMiesiaca;
+    }
+
+    private string _podsumowanieMiesiaca = "";
+
+    private void WyczyscFiltry()
+    {
+        _szukaj.Text = _kwotaOd.Text = _kwotaDo.Text = "";
+        _wszystkieMiesiace.Checked = false;
+        _kategoria = null;
+        _opoznienie.Stop();
+        OdswiezOperacje();
     }
 
     private void Importuj()

@@ -5,6 +5,9 @@ using Microsoft.Data.Sqlite;
 namespace BudzetDomowy.Data;
 
 /// <summary>Operacje z wyciągów bankowych: import, dopasowanie do płatności, lista i podsumowanie wydatków.</summary>
+/// <summary>Po czym sortować listę operacji.</summary>
+public enum SortOperacji { Data, Kwota, Opis, Kategoria }
+
 public static class RepoOperacje
 {
     private const string DF = "yyyy-MM-dd";
@@ -120,6 +123,54 @@ public static class RepoOperacje
             ? x.Query(OSelect + " AND DataOperacji BETWEEN $od AND $do ORDER BY DataOperacji DESC, Id", ReadO, ("$od", od), ("$do", @do))
             : x.Query(OSelect + " AND DataOperacji BETWEEN $od AND $do AND Kategoria=$k ORDER BY DataOperacji DESC, Id", ReadO,
                 ("$od", od), ("$do", @do), ("$k", kategoria));
+    }
+
+    /// <summary>Operacje ze wszystkich miesięcy, najnowsze pierwsze (do wyszukiwania).</summary>
+    public static List<Operacja> GetWszystkieOperacje(string? kategoria = null)
+    {
+        using var x = Repo.Open();
+        return string.IsNullOrEmpty(kategoria)
+            ? x.Query(OSelect + " ORDER BY DataOperacji DESC, Id", ReadO)
+            : x.Query(OSelect + " AND Kategoria=$k ORDER BY DataOperacji DESC, Id", ReadO, ("$k", kategoria));
+    }
+
+    /// <summary>
+    /// Filtr listy operacji: tekst szukany w opisie, kontrahencie, tytule, kategorii i rodzaju (bez wielkości liter),
+    /// kwota od–do liczona bez znaku (100–500 obejmuje wydatek -250 i wpływ 300). Potem sortowanie.
+    /// </summary>
+    public static List<Operacja> Filtruj(IEnumerable<Operacja> ops, string? szukaj, decimal? kwotaOd, decimal? kwotaDo,
+        SortOperacji sort = SortOperacji.Data, bool malejaco = true)
+    {
+        var slowa = (szukaj ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var wynik = ops.Where(o =>
+        {
+            decimal k = Math.Abs(o.Kwota);
+            if (kwotaOd is decimal od && k < od) return false;
+            if (kwotaDo is decimal @do && k > @do) return false;
+            if (slowa.Length == 0) return true;
+            string tekst = $"{o.Opis} {o.Kontrahent} {o.Tytul} {o.Kategoria} {o.Rodzaj} {o.Bank}";
+            return slowa.All(w => tekst.Contains(w, StringComparison.CurrentCultureIgnoreCase));
+        });
+        var cmp = StringComparer.Create(new CultureInfo("pl-PL"), true);
+        IOrderedEnumerable<Operacja> posort = sort switch
+        {
+            SortOperacji.Kwota => malejaco ? wynik.OrderByDescending(o => Math.Abs(o.Kwota)) : wynik.OrderBy(o => Math.Abs(o.Kwota)),
+            SortOperacji.Opis => malejaco ? wynik.OrderByDescending(o => o.Opis, cmp) : wynik.OrderBy(o => o.Opis, cmp),
+            SortOperacji.Kategoria => malejaco ? wynik.OrderByDescending(o => o.Kategoria, cmp) : wynik.OrderBy(o => o.Kategoria, cmp),
+            _ => malejaco ? wynik.OrderByDescending(o => o.DataOperacji) : wynik.OrderBy(o => o.DataOperacji),
+        };
+        return posort.ThenByDescending(o => o.DataOperacji).ThenBy(o => o.Id).ToList();
+    }
+
+    /// <summary>Kwota wpisana przez użytkownika: „1 234,50”, „1234.5”, „250 zł”. Pusty tekst = brak (null).</summary>
+    public static bool TryKwota(string? s, out decimal? kwota)
+    {
+        kwota = null;
+        s = (s ?? "").Replace("zł", "").Replace(" ", "").Replace(" ", "").Replace(',', '.').Trim();
+        if (s.Length == 0) return true;
+        if (!decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal k)) return false;
+        kwota = Math.Abs(k);
+        return true;
     }
 
     /// <summary>Suma operacji w kategoriach w danym miesiącu (wydatki ujemne, wpływy dodatnie).</summary>

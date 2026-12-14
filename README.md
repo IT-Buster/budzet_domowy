@@ -53,7 +53,7 @@ Lista dzieci i ich zajęć dodatkowych z harmonogramem („wt i czw 17:00–18:0
 
 ### Podsumowanie roczne
 
-Tabela: miesiące × kategorie albo miesiące × dzieci. Pokazuje kwoty zaplanowane, zapłacone albo pozostałe do zapłaty, z sumami w wierszach i kolumnach.
+Zakładka domyślnie ukryta – włącza się ją w menu **Widok → Zakładka „Podsumowanie roczne”** (ustawienie tylko na danym komputerze). Tabela: miesiące × kategorie albo miesiące × dzieci. Pokazuje kwoty zaplanowane, zapłacone albo pozostałe do zapłaty, z sumami w wierszach i kolumnach.
 
 ![Podsumowanie roczne](docs/screenshots/04_podsumowanie_roczne.png)
 
@@ -61,6 +61,8 @@ Tabela: miesiące × kategorie albo miesiące × dzieci. Pokazuje kwoty zaplanow
 
 Import historii rachunku w CSV z **VeloBanku** („Historia rachunku …csv”) i **mBanku** („Elektroniczne zestawienie operacji”): przycisk **📥 Importuj wyciąg z banku** w zakładce albo **Dane → Importuj wyciąg z banku**. Można wskazać kilka plików naraz; bank i kodowanie znaków program rozpoznaje sam.
 
+- **Przeglądanie:** kliknięcie kategorii po lewej pokazuje tylko jej operacje, wiersz **Wszystkie** wraca do całej listy. Kliknięcie nagłówka kolumny (Data, Kwota, Opis, Kategoria) sortuje, drugie kliknięcie odwraca kolejność.
+- **Szukaj i kwota od–do:** pasek nad listą. Wyszukiwanie po opisie, odbiorcy, tytule i kategorii (kilka słów = wszystkie muszą pasować); kwota liczona bez znaku, więc „od 100 do 500” pokazuje wydatki i wpływy w tym przedziale. Z zaznaczonym **we wszystkich miesiącach** przeszukuje całą historię. Pod listą liczba i suma pokazanych operacji.
 - **Wszystkie operacje** (zakupy kartą i BLIK, przelewy, wpływy) trafiają do zakładki z kategorią dobraną automatycznie po nazwie sklepu i rodzaju operacji: spożywcze, jedzenie na mieście, zakupy internetowe, paliwo i transport, subskrypcje itd. Kategorię można zmienić podwójnym kliknięciem (albo dotknięciem na telefonie), także na własną.
 - **Opłacanie rachunków:** program sam szuka przelewów pasujących do nieopłaconych płatności z listy rachunków: po numerze konta odbiorcy, kwocie, nazwie i dacie (do 20 dni przed terminem i 35 dni po nim). Przed zapisem pokazuje listę propozycji; pewne są zaznaczone od razu. Zatwierdzona płatność dostaje datę i kwotę z wyciągu. Jeśli przy zobowiązaniu nie było numeru konta, program go zapamiętuje, więc następnym razem dopasowanie jest pewne.
 - **Bez dubli:** każda operacja ma identyfikator liczony z jej treści, więc ponowny import tego samego albo nakładającego się pliku dodaje tylko nowe operacje. Operacje jeszcze niezaksięgowane (blokady kartowe) są pomijane i wejdą z następnym wyciągiem.
@@ -95,7 +97,7 @@ Jak założyć serwer w Cloudflare: [server/README.md](server/README.md).
 
 ### Aplikacja na Androida
 
-Zakładki: **Płatności** (miesiąc, ◀ ▶, „Nieopłacone” w menu u góry, dotknięcie pozycji otwiera opłacanie z poprawą kwoty i kopiowaniem numeru konta), **Rachunki**, **Zajęcia**, **Wydatki** (operacje z wyciągów zaimportowanych na komputerze: sumy wg kategorii, lista operacji, zmiana kategorii), **Więcej** (synchronizacja, dzieci, podsumowanie roczne). Kolory jak w wersji Windows.
+Zakładki: **Płatności** (miesiąc, ◀ ▶, „Nieopłacone” w menu u góry, dotknięcie pozycji otwiera opłacanie z poprawą kwoty i kopiowaniem numeru konta), **Rachunki**, **Zajęcia**, **Wydatki** (operacje z wyciągów: sumy wg kategorii z wierszem „Wszystkie”, szukaj, kwota od–do, sortowanie, zmiana kategorii, zamiana w rachunek albo zajęcia), **Więcej** (synchronizacja, dzieci, podsumowanie roczne). Kolory jak w wersji Windows.
 
 ### Menu
 
@@ -103,7 +105,7 @@ Zakładki: **Płatności** (miesiąc, ◀ ▶, „Nieopłacone” w menu u góry
 - **Plik → Otwórz folder z bazą.**
 - **Dane → Dzieci:** dodawanie, zmiana imienia i usuwanie dzieci.
 - **Dane → Przypomnienia o terminach:** ręcznie wyświetla przypomnienie.
-- **Dane → Wstaw przykładowe dane:** dzieci, około 20 typowych rachunków i zajęć oraz historia płatności z 2 poprzednich miesięcy (z jedną zaległością). Pozwala obejrzeć program bez wpisywania czegokolwiek. Numery kont i nazwy odbiorców w przykładowych danych są zmyślone.
+- **Widok → Zakładka „Podsumowanie roczne”:** pokazuje albo ukrywa tę zakładkę.
 
 ## Uruchomienie
 
@@ -148,7 +150,6 @@ BudzetDomowy.Core/          wspólne dla Windows i Androida
 │   ├── Database.cs         schemat lokalnej bazy SQLite, migracja z 0.0.1, kopia zapasowa
 │   ├── Repo.cs             zapytania i automatyczne tworzenie płatności na kolejne miesiące
 │   ├── RepoOperacje.cs     import wyciągu, lista i sumy wydatków, zmiana kategorii
-│   └── SampleData.cs       przykładowe dane
 └── Sync/SyncService.cs     synchronizacja z serwerem (w tle, offline-first)
 
 BudzetDomowy.Mobile/        aplikacja na Androida (.NET MAUI)
