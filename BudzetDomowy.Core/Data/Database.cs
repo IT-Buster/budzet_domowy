@@ -15,8 +15,11 @@ public static class Database
 {
     public static string DbPath { get; private set; } = "";
 
-    /// <summary>Wersja schematu (PRAGMA user_version). 0 = baza z wersji 0.0.1 (identyfikatory liczbowe).</summary>
-    private const int SchemaVersion = 2;
+    /// <summary>
+    /// Wersja schematu (PRAGMA user_version). 0 = baza z wersji 0.0.1 (identyfikatory liczbowe),
+    /// 2 = wersja 0.1.x, 3 = od 0.2.0 tabela Operacje (wyciągi bankowe; dochodzi przez CREATE TABLE IF NOT EXISTS).
+    /// </summary>
+    private const int SchemaVersion = 3;
 
     private const string Schema = """
         CREATE TABLE IF NOT EXISTS Dzieci (
@@ -67,6 +70,26 @@ public static class Database
         CREATE INDEX IF NOT EXISTS IX_Platnosci_Zob    ON Platnosci (ZobowiazanieId);
         CREATE INDEX IF NOT EXISTS IX_Platnosci_Okres  ON Platnosci (Rok, Miesiac);
         CREATE INDEX IF NOT EXISTS IX_Platnosci_Termin ON Platnosci (Oplacone, Termin);
+
+        CREATE TABLE IF NOT EXISTS Operacje (
+            Id              TEXT PRIMARY KEY,          -- skrót treści operacji, ten sam przy ponownym imporcie
+            Bank            TEXT    NOT NULL,
+            Rachunek        TEXT    NOT NULL,          -- własny rachunek, z którego jest wyciąg
+            DataOperacji    TEXT    NOT NULL,
+            DataKsiegowania TEXT,
+            Rodzaj          TEXT,
+            KwotaGr         INTEGER NOT NULL,          -- ujemna = wydatek
+            Kontrahent      TEXT,
+            NrKonta         TEXT,
+            Tytul           TEXT,
+            Kategoria       TEXT,
+            PlatnoscId      TEXT,                      -- płatność opłacona tą operacją
+            Zmieniono       INTEGER NOT NULL DEFAULT 0,
+            Usuniete        INTEGER NOT NULL DEFAULT 0,
+            DoWyslania      INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE INDEX IF NOT EXISTS IX_Operacje_Data ON Operacje (DataOperacji);
 
         CREATE TABLE IF NOT EXISTS Ustawienia (
             Klucz    TEXT PRIMARY KEY,

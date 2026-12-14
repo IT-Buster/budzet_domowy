@@ -2,8 +2,8 @@
  * Serwer synchronizacji Budżetu domowego (Cloudflare Worker + baza D1).
  *
  * POST /api/sync   (nagłówek Authorization: Bearer <API_KEY>)
- *   zapytanie: { since: number, dzieci: [...], zobowiazania: [...], platnosci: [...] }
- *   odpowiedź: { cursor: number, dzieci: [...], zobowiazania: [...], platnosci: [...] }
+ *   zapytanie: { since: number, dzieci: [...], zobowiazania: [...], platnosci: [...], operacje: [...] }
+ *   odpowiedź: { cursor: number, dzieci: [...], zobowiazania: [...], platnosci: [...], operacje: [...] }
  *
  * Aplikacja wysyła wiersze zmienione u siebie i dostaje wszystko, co zmieniło się na serwerze od `since`,
  * oraz aktualny stan wysłanych wierszy (gdyby jej zmiana przegrała konflikt).
@@ -21,7 +21,7 @@ export interface Env {
 
 interface TableDef {
   name: string;
-  json: "dzieci" | "zobowiazania" | "platnosci";
+  json: "dzieci" | "zobowiazania" | "platnosci" | "operacje";
   cols: string[];
   /** kiedy wiersz z aplikacji nadpisuje wiersz na serwerze; domyślnie: późniejsza zmiana wygrywa */
   conflictWhere?: string;
@@ -51,6 +51,15 @@ const TABLES: TableDef[] = [
       (excluded.Zmieniono >= Platnosci.Zmieniono
          AND NOT (excluded.Auto = 1 AND Platnosci.Oplacone = 1 AND Platnosci.Usuniete = 0))
       OR (excluded.Auto = 0 AND excluded.Oplacone = 1 AND excluded.Usuniete = 0 AND Platnosci.Auto = 1)`,
+  },
+  {
+    // od 0.2.0: operacje z wyciągów bankowych; starsze aplikacje nie wysyłają tego klucza i ignorują go w odpowiedzi
+    name: "Operacje",
+    json: "operacje",
+    cols: [
+      "Id", "Bank", "Rachunek", "DataOperacji", "DataKsiegowania", "Rodzaj", "KwotaGr", "Kontrahent", "NrKonta",
+      "Tytul", "Kategoria", "PlatnoscId", "Zmieniono", "Usuniete",
+    ],
   },
 ];
 

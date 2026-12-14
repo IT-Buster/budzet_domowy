@@ -6,3 +6,7 @@ publish/
 *.db
 *.db-shm
 *.db-wal
+
+# wyciągi bankowe – prywatne dane, nigdy do repozytorium
+*.csv
+wyciagi/

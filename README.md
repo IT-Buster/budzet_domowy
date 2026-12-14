@@ -57,6 +57,16 @@ Tabela: miesiące × kategorie albo miesiące × dzieci. Pokazuje kwoty zaplanow
 
 ![Podsumowanie roczne](docs/screenshots/04_podsumowanie_roczne.png)
 
+### Wydatki (wyciągi z banku)
+
+Import historii rachunku w CSV z **VeloBanku** („Historia rachunku …csv”) i **mBanku** („Elektroniczne zestawienie operacji”): przycisk **📥 Importuj wyciąg z banku** w zakładce albo **Dane → Importuj wyciąg z banku**. Można wskazać kilka plików naraz; bank i kodowanie znaków program rozpoznaje sam.
+
+- **Wszystkie operacje** (zakupy kartą i BLIK, przelewy, wpływy) trafiają do zakładki z kategorią dobraną automatycznie po nazwie sklepu i rodzaju operacji: spożywcze, jedzenie na mieście, zakupy internetowe, paliwo i transport, subskrypcje itd. Kategorię można zmienić podwójnym kliknięciem (albo dotknięciem na telefonie), także na własną.
+- **Opłacanie rachunków:** program sam szuka przelewów pasujących do nieopłaconych płatności z listy rachunków: po numerze konta odbiorcy, kwocie, nazwie i dacie (do 20 dni przed terminem i 35 dni po nim). Przed zapisem pokazuje listę propozycji; pewne są zaznaczone od razu. Zatwierdzona płatność dostaje datę i kwotę z wyciągu. Jeśli przy zobowiązaniu nie było numeru konta, program go zapamiętuje, więc następnym razem dopasowanie jest pewne.
+- **Bez dubli:** każda operacja ma identyfikator liczony z jej treści, więc ponowny import tego samego albo nakładającego się pliku dodaje tylko nowe operacje. Operacje jeszcze niezaksięgowane (blokady kartowe) są pomijane i wejdą z następnym wyciągiem.
+- **Przelewy własne** (między swoimi kontami) są pokazywane, ale nie liczą się do wydatków ani wpływów.
+- Operacje synchronizują się jak reszta danych, więc po imporcie na komputerze widać je też na telefonie (zakładka **Wydatki**).
+
 ### Synchronizacja
 
 - **Windows:** menu **Synchronizacja → Ustawienia serwera**: adres serwera i klucz dostępu. Stan widać na pasku na dole okna (🟢 zsynchronizowano, 🟠 brak internetu, zmiany czekają, 🔴 błąd, np. zły klucz). Kliknięcie paska otwiera ustawienia.
@@ -67,7 +77,7 @@ Jak założyć serwer w Cloudflare: [server/README.md](server/README.md).
 
 ### Aplikacja na Androida
 
-Zakładki: **Płatności** (miesiąc, ◀ ▶, „Nieopłacone” w menu u góry, dotknięcie pozycji otwiera opłacanie z poprawą kwoty i kopiowaniem numeru konta), **Rachunki**, **Zajęcia**, **Więcej** (synchronizacja, dzieci, podsumowanie roczne). Kolory jak w wersji Windows.
+Zakładki: **Płatności** (miesiąc, ◀ ▶, „Nieopłacone” w menu u góry, dotknięcie pozycji otwiera opłacanie z poprawą kwoty i kopiowaniem numeru konta), **Rachunki**, **Zajęcia**, **Wydatki** (operacje z wyciągów zaimportowanych na komputerze: sumy wg kategorii, lista operacji, zmiana kategorii), **Więcej** (synchronizacja, dzieci, podsumowanie roczne). Kolory jak w wersji Windows.
 
 ### Menu
 
@@ -109,11 +119,16 @@ Powstanie plik `publish/android/pl.waw.bk.budzet-Signed.apk`. Skopiuj go na tele
 
 ```
 BudzetDomowy.Core/          wspólne dla Windows i Androida
-├── Models.cs               Dziecko, Zobowiazanie (stała opłata i jej cykl), Platnosc (płatność w danym miesiącu)
+├── Models.cs               Dziecko, Zobowiazanie (stała opłata i jej cykl), Platnosc (płatność w danym miesiącu), Operacja (z wyciągu)
 ├── Slowniki.cs             kategorie, cykle, formatowanie kwot i dat
+├── Bank/
+│   ├── Wyciag.cs           wczytywanie CSV z VeloBanku i mBanku (rozpoznanie banku i kodowania)
+│   ├── Kategoryzacja.cs    kategoria operacji po nazwie sklepu i rodzaju operacji
+│   └── Dopasowanie.cs      które przelewy opłacają które płatności z listy rachunków
 ├── Data/
 │   ├── Database.cs         schemat lokalnej bazy SQLite, migracja z 0.0.1, kopia zapasowa
 │   ├── Repo.cs             zapytania i automatyczne tworzenie płatności na kolejne miesiące
+│   ├── RepoOperacje.cs     import wyciągu, lista i sumy wydatków, zmiana kategorii
 │   └── SampleData.cs       przykładowe dane
 └── Sync/SyncService.cs     synchronizacja z serwerem (w tle, offline-first)
 
@@ -130,6 +145,8 @@ BudzetDomowy/               aplikacja Windows (WinForms)
     ├── PaymentsTab.cs      zakładka „Płatności miesiąca”
     ├── ObligationsTab.cs   zakładki „Rachunki i zobowiązania” oraz „Zajęcia dzieci”
     ├── SummaryTab.cs       zakładka „Podsumowanie roczne”
+    ├── ExpensesTab.cs      zakładka „Wydatki (wyciągi)”
+    ├── ImportForm.cs       import wyciągu i propozycje opłacenia płatności
     ├── ObligationForm.cs   dodawanie i edycja zobowiązania lub zajęć
     ├── PaymentForm.cs      opłacanie i edycja płatności
     ├── ChildrenForm.cs     lista dzieci
@@ -144,6 +161,7 @@ BudzetDomowy/               aplikacja Windows (WinForms)
 | `Dzieci` | imiona dzieci |
 | `Zobowiazania` | stałe opłaty: kwota (w groszach), cykl w miesiącach (0 = jednorazowo), data pierwszej i ostatniej płatności, dzień płatności, odbiorca, nr konta, dziecko, harmonogram i miejsce zajęć |
 | `Platnosci` | konkretne płatności: miesiąc, termin, kwota, czy opłacone, data zapłaty. Jedna płatność na zobowiązanie w miesiącu, identyfikator `{zobowiązanie}:{rrrr-mm}` |
+| `Operacje` | operacje z wyciągów (od 0.2.0): bank, własny rachunek, data, rodzaj, kwota (ujemna = wydatek), kontrahent, jego nr konta, tytuł, kategoria, opłacona płatność. Identyfikator to skrót treści operacji, więc ponowny import niczego nie dubluje |
 | `Ustawienia` | ostatni miesiąc, dla którego wygenerowano płatności, adres serwera, klucz, kursor synchronizacji |
 
 Identyfikatory to GUID-y, więc dwa urządzenia nie nadadzą tego samego numeru. Każda tabela ma też kolumny synchronizacji: `Zmieniono` (czas zmiany), `Usuniete` (usunięcie tylko oznacza wiersz) i `DoWyslania` (zmiana czeka na wysłanie).

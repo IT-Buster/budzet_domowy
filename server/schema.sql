@@ -53,6 +53,26 @@ CREATE TABLE IF NOT EXISTS Platnosci (
     Wersja          INTEGER NOT NULL
 );
 
+-- Od wersji 0.2.0: operacje z wyciągów bankowych (zakupy, przelewy, wpływy).
+CREATE TABLE IF NOT EXISTS Operacje (
+    Id              TEXT PRIMARY KEY,
+    Bank            TEXT    NOT NULL,
+    Rachunek        TEXT    NOT NULL,
+    DataOperacji    TEXT    NOT NULL,
+    DataKsiegowania TEXT,
+    Rodzaj          TEXT,
+    KwotaGr         INTEGER NOT NULL,
+    Kontrahent      TEXT,
+    NrKonta         TEXT,
+    Tytul           TEXT,
+    Kategoria       TEXT,
+    PlatnoscId      TEXT,
+    Zmieniono       INTEGER NOT NULL DEFAULT 0,
+    Usuniete        INTEGER NOT NULL DEFAULT 0,
+    Wersja          INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS IX_Operacje_Wersja     ON Operacje (Wersja);
 CREATE INDEX IF NOT EXISTS IX_Dzieci_Wersja       ON Dzieci (Wersja);
 CREATE INDEX IF NOT EXISTS IX_Zobowiazania_Wersja ON Zobowiazania (Wersja);
 CREATE INDEX IF NOT EXISTS IX_Platnosci_Wersja    ON Platnosci (Wersja);

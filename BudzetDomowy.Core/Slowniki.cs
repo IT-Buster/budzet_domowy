@@ -19,6 +19,17 @@ public static class Slowniki
         "Szkoła / przedszkole", "Podatki i opłaty", "Inne"
     };
 
+    /// <summary>Kategorie wydatków z wyciągów (oprócz kategorii rachunków, które dostają operacje dopasowane do płatności).</summary>
+    public const string KatPrzelewWlasny = "Przelew własny";
+    public const string KatWplyw = "Wpływy";
+
+    public static readonly string[] KategorieWydatkow =
+    {
+        "Spożywcze", "Jedzenie na mieście", "Zakupy internetowe", "Zakupy", "Paliwo i transport",
+        "Zdrowie i drogeria", "Subskrypcje", "Dom i ogród", "Rozrywka", "Gotówka", "Przelewy", "Podatki i opłaty",
+        "Inne", KatWplyw, KatPrzelewWlasny
+    };
+
     public static readonly CyklItem[] Cykle =
     {
         new(1, "Co miesiąc"), new(2, "Co 2 miesiące"), new(3, "Kwartalnie"),

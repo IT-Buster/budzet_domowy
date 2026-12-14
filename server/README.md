@@ -38,6 +38,17 @@ Przy `secret put` wpisz klucz dostępu, czyli długi losowy ciąg znaków. Ten s
 
 Po `deploy` wrangler poda adres w rodzaju `https://budzet-domowy.<twoje-konto>.workers.dev`. Ten adres wpisz w aplikacjach (menu „Synchronizacja” na Windows, zakładka „Więcej” na telefonie).
 
+## Aktualizacja serwera do 0.2.0 (wyciągi bankowe)
+
+Wersja 0.2.0 synchronizuje też operacje z wyciągów (tabela `Operacje`). Na istniejącym serwerze wystarczy dołożyć tabelę i wdrożyć nowy kod. `schema.sql` używa `CREATE TABLE IF NOT EXISTS`, więc ponowne uruchomienie nie rusza istniejących danych:
+
+```powershell
+npm run db:init
+npm run deploy
+```
+
+Aplikacje 0.1.x działają z nowym serwerem jak dotąd (nie wysyłają operacji i ignorują je w odpowiedzi). Aplikacja 0.2.0 ze starym serwerem też działa, ale operacje zostaną tylko na urządzeniu, na którym je zaimportowano.
+
 ## Własna domena: budzet.bekapeka.org
 
 Serwer działa pod adresem `https://budzet.bekapeka.org`, ustawionym w `routes` w `wrangler.jsonc`. Domena `bekapeka.org` jest w Cloudflare, więc `npm run deploy` sam zakłada rekord DNS dla `budzet` i certyfikat HTTPS. Pozostałe rekordy domeny zostają bez zmian. Jeśli rekord `budzet` już istnieje, wdrożenie zgłosi konflikt i trzeba go najpierw usunąć.

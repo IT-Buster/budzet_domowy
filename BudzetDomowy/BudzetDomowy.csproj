@@ -10,7 +10,7 @@
     <AssemblyName>BudzetDomowy</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
-    <Version>0.1.1</Version>
+    <Version>0.2.0</Version>
     <Product>Budżet domowy</Product>
   </PropertyGroup>
 
