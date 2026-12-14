@@ -81,6 +81,7 @@ public static class RepoOperacje
                     ("$dk", o.DataKsiegowania is DateTime dk ? D(dk) : null), ("$ro", o.Rodzaj), ("$k", Repo.Gr(o.Kwota)),
                     ("$ko", o.Kontrahent), ("$nr", o.NrKonta), ("$t", o.Tytul), ("$kat", o.Kategoria), ("$p", o.PlatnoscId), ("$ts", ts));
 
+            OznaczPrzelewyWlasne(x, ts);
             x.Commit();
         }
         Repo.RaiseChanged();
@@ -207,6 +208,49 @@ public static class RepoOperacje
         using var x = Repo.Open();
         var uzyte = x.Query("SELECT DISTINCT Kategoria FROM Operacje WHERE Usuniete = 0 AND Kategoria <> ''", r => r.GetString(0));
         return Slowniki.KategorieWydatkow.Concat(Slowniki.Kategorie).Concat(uzyte).Distinct().OrderBy(k => k, StringComparer.CurrentCulture).ToList();
+    }
+
+    // ------------------------------------------------------------ przelewy między własnymi kontami
+
+    /// <summary>
+    /// Przelewy między własnymi rachunkami (tymi, z których są zaimportowane wyciągi) to nie wydatek ani wpływ.
+    /// Bank nie zawsze nazywa je „własnymi” – np. BLIK na telefon z mBanku do VeloBanku. Dlatego:
+    ///   1) operacja z numerem konta drugiej strony równym któremuś z własnych rachunków → „Przelew własny”;
+    ///   2) wychodząca operacja bez numeru konta (BLIK) → „Przelew własny”, jeśli na innym własnym rachunku
+    ///      tego samego lub kolejnego dnia wpłynęła ta sama kwota z rachunku, z którego wyszła.
+    /// Zmienia tylko kategorie nadane automatycznie („Przelewy”, „Wpływy”) i operacje niepowiązane z płatnościami.
+    /// </summary>
+    internal static int OznaczPrzelewyWlasne(Repo.Ctx x, long ts)
+    {
+        int n = x.Exec("""
+            UPDATE Operacje SET Kategoria=$kat, Zmieniono=$ts, DoWyslania=1
+            WHERE Usuniete=0 AND PlatnoscId IS NULL AND Kategoria IN ($przelewy, $wplywy)
+              AND NrKonta IS NOT NULL AND NrKonta <> '' AND NrKonta <> Rachunek
+              AND NrKonta IN (SELECT DISTINCT Rachunek FROM Operacje WHERE Usuniete=0 AND Rachunek <> '')
+            """, ("$kat", Slowniki.KatPrzelewWlasny), ("$ts", ts), ("$przelewy", "Przelewy"), ("$wplywy", Slowniki.KatWplyw));
+        n += x.Exec("""
+            UPDATE Operacje SET Kategoria=$kat, Zmieniono=$ts, DoWyslania=1
+            WHERE Usuniete=0 AND PlatnoscId IS NULL AND Kategoria=$przelewy AND KwotaGr < 0
+              AND (NrKonta IS NULL OR NrKonta = '')
+              AND EXISTS (SELECT 1 FROM Operacje i
+                          WHERE i.Usuniete=0 AND i.Rachunek <> Operacje.Rachunek AND i.NrKonta = Operacje.Rachunek
+                            AND i.KwotaGr = -Operacje.KwotaGr
+                            AND julianday(i.DataOperacji) - julianday(Operacje.DataOperacji) BETWEEN 0 AND 1)
+            """, ("$kat", Slowniki.KatPrzelewWlasny), ("$ts", ts), ("$przelewy", "Przelewy"));
+        return n;
+    }
+
+    /// <summary>Jednorazowe poprawienie już zaimportowanych operacji (po aktualizacji programu). Zwraca liczbę zmienionych.</summary>
+    public static int PoprawPrzelewyWlasne()
+    {
+        int n;
+        using (var x = Repo.Open(true))
+        {
+            n = OznaczPrzelewyWlasne(x, Database.NowMs());
+            x.Commit();
+        }
+        if (n > 0) Repo.RaiseChanged();
+        return n;
     }
 
     // ------------------------------------------------------------ operacja → rachunek / zajęcia / płatność
