@@ -67,6 +67,16 @@ Import historii rachunku w CSV z **VeloBanku** („Historia rachunku …csv”) 
 - **Przelewy własne** (między swoimi kontami) są pokazywane, ale nie liczą się do wydatków ani wpływów.
 - Operacje synchronizują się jak reszta danych, więc po imporcie na komputerze widać je też na telefonie (zakładka **Wydatki**).
 
+### Aktualizacje
+
+Od wersji 0.2.0 program sam sprawdza (najwyżej raz na dobę, przy starcie), czy na GitHubie jest nowsze [wydanie](https://github.com/IT-Buster/budzet_domowy/releases). Ręcznie: **Pomoc → Sprawdź aktualizacje** na Windows, przycisk **Sprawdź aktualizacje** w zakładce **Więcej** na telefonie. Można wybrać „Zaktualizuj teraz”, „Później” albo „Pomiń tę wersję”.
+
+- **Windows:** program pobiera nowy plik `.exe`, sprawdza jego sumę SHA-256 z wydania, podmienia się i uruchamia ponownie. Działa w wersji „jeden plik .exe” z wydania; uruchomiony z kodu źródłowego otwiera tylko stronę wydania. Jeśli program leży w folderze bez prawa zapisu (np. Program Files), też otwiera stronę wydania.
+- **Android:** aplikacja pobiera APK, sprawdza sumę SHA-256 i otwiera systemowy instalator. Za pierwszym razem Android poprosi o zgodę na instalowanie aplikacji z Budżetu domowego. Dane zostają, bo aktualizacja nie odinstalowuje aplikacji.
+- Wersje 0.1.x nie mają tego mechanizmu, więc wersję 0.2.0 trzeba zainstalować ręcznie, a kolejne przyjdą już same.
+
+Wydanie (instalatory z nazwami, których szukają aplikacje): `.\tools\wydanie.ps1`, a publikacja na GitHubie: `.\tools\wydanie.ps1 -Opublikuj -Opis opis.md`. APK musi być zawsze podpisany tym samym kluczem (obecnie `debug.keystore` z komputera, na którym powstało 0.1.0), inaczej Android odrzuci aktualizację.
+
 ### Synchronizacja
 
 - **Windows:** menu **Synchronizacja → Ustawienia serwera**: adres serwera i klucz dostępu. Stan widać na pasku na dole okna (🟢 zsynchronizowano, 🟠 brak internetu, zmiany czekają, 🔴 błąd, np. zły klucz). Kliknięcie paska otwiera ustawienia.
@@ -121,6 +131,7 @@ Powstanie plik `publish/android/pl.waw.bk.budzet-Signed.apk`. Skopiuj go na tele
 BudzetDomowy.Core/          wspólne dla Windows i Androida
 ├── Models.cs               Dziecko, Zobowiazanie (stała opłata i jej cykl), Platnosc (płatność w danym miesiącu), Operacja (z wyciągu)
 ├── Slowniki.cs             kategorie, cykle, formatowanie kwot i dat
+├── Aktualizacje.cs         najnowsze wydanie z GitHuba, pobieranie z kontrolą SHA-256
 ├── Bank/
 │   ├── Wyciag.cs           wczytywanie CSV z VeloBanku i mBanku (rozpoznanie banku i kodowania)
 │   ├── Kategoryzacja.cs    kategoria operacji po nazwie sklepu i rodzaju operacji
@@ -147,6 +158,7 @@ BudzetDomowy/               aplikacja Windows (WinForms)
     ├── SummaryTab.cs       zakładka „Podsumowanie roczne”
     ├── ExpensesTab.cs      zakładka „Wydatki (wyciągi)”
     ├── ImportForm.cs       import wyciągu i propozycje opłacenia płatności
+    ├── UpdateForm.cs       samoaktualizacja (pobranie, podmiana .exe, restart)
     ├── ObligationForm.cs   dodawanie i edycja zobowiązania lub zajęć
     ├── PaymentForm.cs      opłacanie i edycja płatności
     ├── ChildrenForm.cs     lista dzieci

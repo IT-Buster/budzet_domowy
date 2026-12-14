@@ -15,9 +15,9 @@ public class MainForm : Form
     private readonly ExpensesTab _expenses = new();
     private readonly ToolStripStatusLabel _syncStatus = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
 
-    public MainForm()
+    public MainForm(bool poAktualizacji = false)
     {
-        Text = "Budżet domowy – rachunki, zobowiązania i zajęcia dzieci";
+        Text = $"Budżet domowy {UpdateForm.Obecna} – rachunki, zobowiązania i zajęcia dzieci";
         Size = new Size(1280, 760);
         MinimumSize = new Size(900, 500);
         StartPosition = FormStartPosition.CenterScreen;
@@ -51,6 +51,9 @@ public class MainForm : Form
         synch.DropDownItems.Add("&Ustawienia serwera...", null, (_, _) => OpenSyncSettings());
         var pomoc = new ToolStripMenuItem("Pomo&c");
         pomoc.DropDownItems.Add("&Jak korzystać", null, (_, _) => ShowHelp());
+        pomoc.DropDownItems.Add("Sprawdź &aktualizacje...", null, async (_, _) => await UpdateForm.SprawdzRecznieAsync(this));
+        pomoc.DropDownItems.Add("&O programie", null, (_, _) => Ui.Info(this,
+            $"Budżet domowy {UpdateForm.Obecna}\n\nhttps://budzet.bekapeka.org\nhttps://github.com/{Aktualizacje.Repozytorium}"));
         menu.Items.AddRange(new ToolStripItem[] { plik, dane, synch, pomoc });
         MainMenuStrip = menu;
 
@@ -84,7 +87,13 @@ public class MainForm : Form
         Controls.Add(menu);
 
         Load += (_, _) => RefreshCurrent();
-        Shown += (_, _) => ShowReminder(force: false);
+        Shown += async (_, _) =>
+        {
+            if (poAktualizacji) Ui.Info(this, $"Program został zaktualizowany do wersji {UpdateForm.Obecna}.");
+            ShowReminder(force: false);
+            try { await UpdateForm.SprawdzPrzyStarcieAsync(this); }
+            catch { /* sprawdzenie aktualizacji nigdy nie blokuje programu */ }
+        };
     }
 
     private void UiThread(Action a)

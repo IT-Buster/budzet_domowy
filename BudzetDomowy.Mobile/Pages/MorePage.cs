@@ -51,6 +51,8 @@ public class MorePage : ContentPage
                         ColumnSpacing = 8,
                         Children = { _noweDziecko, WithColumn(Theme.Btn("Dodaj", AddChild), 1) }
                     },
+                    Header("Aktualizacje"),
+                    Theme.Btn("Sprawdź aktualizacje", Aktualizator.SprawdzRecznieAsync, primary: false),
                     new Label { FontSize = 12, TextColor = Theme.Szary, Margin = new Thickness(0, 24, 0, 0),
                         Text = $"Budżet domowy {AppInfo.Current.VersionString} • baza lokalna: {Database.DbPath}" }
                 }
