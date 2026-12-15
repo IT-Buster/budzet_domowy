@@ -34,6 +34,7 @@ public class MainForm : Form
     public MainForm(bool poAktualizacji = false)
     {
         Text = $"Budżet domowy {UpdateForm.Obecna} – rachunki, zobowiązania i zajęcia dzieci";
+        Icon = Ui.Ikona;
         Size = new Size(1280, 760);
         MinimumSize = new Size(900, 500);
         StartPosition = FormStartPosition.CenterScreen;

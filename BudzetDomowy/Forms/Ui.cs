@@ -15,6 +15,9 @@ internal static class Ui
     public static readonly Color KolorWkrotce = Color.FromArgb(255, 238, 190);
     public static readonly Color KolorNieaktywne = Color.FromArgb(235, 235, 235);
 
+    /// <summary>Ikona programu (z pliku .exe – ApplicationIcon w csproj) do okien.</summary>
+    public static Icon? Ikona { get; } = Environment.ProcessPath is string p ? Icon.ExtractAssociatedIcon(p) : null;
+
     public static string Cykl(int n) => Slowniki.Cykl(n);
     public static string Money(decimal d) => Slowniki.Money(d);
     public static string Date(DateTime? d) => Slowniki.Date(d);
