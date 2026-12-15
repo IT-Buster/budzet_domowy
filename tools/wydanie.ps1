@@ -64,7 +64,7 @@ Get-FileHash $exe, $apk -Algorithm SHA256 | Format-Table Hash, Path -AutoSize
 if ($Opublikuj) {
     git tag -l "v$wersja" | ForEach-Object { Write-Host "Tag v$wersja już istnieje – wydanie zostanie do niego dołączone." }
     gh release create "v$wersja" $exe $apk -R IT-Buster/budzet_domowy --title "Budżet domowy $wersja" --notes-file $Opis
-    Write-Host "Opublikowano. Aplikacje zaproponują aktualizację przy najbliższym sprawdzeniu (raz na dobę albo z menu)." -ForegroundColor Green
+    Write-Host "Opublikowano. Aplikacje zaproponują aktualizację przy najbliższym uruchomieniu (albo z menu)." -ForegroundColor Green
 } else {
     Write-Host "Zbudowano w $out. Żeby opublikować: .\tools\wydanie.ps1 -Opublikuj -Opis <plik.md>" -ForegroundColor Yellow
 }

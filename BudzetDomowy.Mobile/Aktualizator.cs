@@ -10,16 +10,23 @@ public static class Aktualizator
     public static Version Obecna =>
         Aktualizacje.Normalizuj(Version.TryParse(AppInfo.Current.VersionString, out var v) ? v : new Version(0, 0, 0));
 
-    /// <summary>Przy starcie (najwyżej raz na dobę): pytanie tylko wtedy, gdy jest nowsza wersja.</summary>
-    public static async Task SprawdzPrzyStarcieAsync()
+    private static int _sprawdzanie;
+
+    /// <summary>
+    /// Przy uruchomieniu (zawsze) i przy powrocie do aplikacji (najwyżej co <paramref name="minOdstep"/>):
+    /// pytanie tylko wtedy, gdy jest nowsza wersja. Jedno okno naraz, nawet gdy start i wznowienie zbiegną się w czasie.
+    /// </summary>
+    public static async Task SprawdzPrzyStarcieAsync(TimeSpan? minOdstep = null)
     {
+        if (Interlocked.Exchange(ref _sprawdzanie, 1) == 1) return;
         try
         {
-            var w = await Aktualizacje.SprawdzAutomatycznieAsync(Obecna);
+            var w = await Aktualizacje.SprawdzAutomatycznieAsync(Obecna, minOdstep);
             if (w?.Android is null) return;
             await MainThread.InvokeOnMainThreadAsync(() => ZapytajAsync(w));
         }
         catch { /* sprawdzenie aktualizacji nigdy nie blokuje aplikacji */ }
+        finally { Interlocked.Exchange(ref _sprawdzanie, 0); }
     }
 
     /// <summary>Przycisk „Sprawdź aktualizacje” w zakładce Więcej.</summary>

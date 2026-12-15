@@ -89,7 +89,7 @@ Nie trzeba importować ręcznie: wystarczy wrzucić plik CSV z banku do folderu 
 
 ### Aktualizacje
 
-Od wersji 0.2.0 program sam sprawdza (najwyżej raz na dobę, przy starcie), czy na GitHubie jest nowsze [wydanie](https://github.com/IT-Buster/budzet_domowy/releases). Ręcznie: **Pomoc → Sprawdź aktualizacje** na Windows, przycisk **Sprawdź aktualizacje** w zakładce **Więcej** na telefonie. Można wybrać „Zaktualizuj teraz”, „Później” albo „Pomiń tę wersję”.
+Program sam sprawdza przy każdym uruchomieniu (od 0.7.1; na Windows także co 6 godzin, gdy jest długo otwarty, a na telefonie przy powrocie do aplikacji, najwyżej co godzinę), czy na GitHubie jest nowsze [wydanie](https://github.com/IT-Buster/budzet_domowy/releases). Ręcznie: **Pomoc → Sprawdź aktualizacje** na Windows, przycisk **Sprawdź aktualizacje** w zakładce **Więcej** na telefonie. Można wybrać „Zaktualizuj teraz”, „Później” albo „Pomiń tę wersję”.
 
 - **Windows:** program pobiera nowy plik `.exe`, sprawdza jego sumę SHA-256 z wydania, podmienia się i uruchamia ponownie. Działa w wersji „jeden plik .exe” z wydania; uruchomiony z kodu źródłowego otwiera tylko stronę wydania. Jeśli program leży w folderze bez prawa zapisu (np. Program Files), też otwiera stronę wydania.
 - **Android:** aplikacja pobiera APK, sprawdza sumę SHA-256 i otwiera systemowy instalator. Za pierwszym razem Android poprosi o zgodę na instalowanie aplikacji z Budżetu domowego. Dane zostają, bo aktualizacja nie odinstalowuje aplikacji.
