@@ -75,6 +75,7 @@ public class UpdateForm : Form
     {
         _w = w;
         Text = "Aktualizacja programu";
+        Icon = Ui.Ikona;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = MinimizeBox = false;

@@ -10,7 +10,9 @@
     <AssemblyName>BudzetDomowy</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
-    <Version>0.6.1</Version>
+    <Version>0.6.2</Version>
+    <!-- ikona pliku .exe (skróty, pasek zadań); ten sam wzór co ikona na Androidzie – tools/ikona.py -->
+    <ApplicationIcon>budzet.ico</ApplicationIcon>
     <Product>Budżet domowy</Product>
     <!-- „jeden plik .exe” (PublishSingleFile) naprawdę jednym plikiem: z biblioteką SQLite (e_sqlite3.dll) w środku
          i skompresowany. Samoaktualizacja podmienia tylko ten plik, więc nic nie może leżeć obok niego. -->

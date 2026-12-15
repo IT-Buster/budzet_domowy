@@ -86,6 +86,7 @@ public class ImportForm : Form
         _tylkoWykrywanie = w is null;
 
         Text = _tylkoWykrywanie ? "Wykryj zapłacone z wyciągów" : "Import wyciągu – " + plik;
+        Icon = Ui.Ikona;
         Size = new Size(1100, 620);
         MinimumSize = new Size(800, 400);
         StartPosition = FormStartPosition.CenterParent;
