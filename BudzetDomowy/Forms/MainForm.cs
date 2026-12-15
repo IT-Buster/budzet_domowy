@@ -73,6 +73,8 @@ public class MainForm : Form
             if (!SyncService.Instance.Skonfigurowana) { OpenSyncSettings(); return; }
             await SyncService.Instance.SyncNowAsync();
         });
+        synch.DropDownItems.Add("Sprawdź &pocztę i wyciągi (Dysk) teraz", null, async (_, _) => await SprawdzPocztaIWyciagiAsync());
+        synch.DropDownItems.Add(new ToolStripSeparator());
         synch.DropDownItems.Add("&Ustawienia serwera...", null, (_, _) => OpenSyncSettings());
         var pomoc = new ToolStripMenuItem("Pomo&c");
         pomoc.DropDownItems.Add("&Jak korzystać", null, (_, _) => ShowHelp());
@@ -145,6 +147,33 @@ public class MainForm : Form
             SyncState.Offline => "🟠 " + s.StatusText,
             _ => "🔴 " + s.StatusText
         };
+    }
+
+    private bool _sprawdzanie;
+
+    /// <summary>
+    /// Zleca importerowi na HP 630 sprawdzenie Gmaila i folderu „Wyciagi” na Dysku (przez serwer budżetu),
+    /// czeka na wynik i pobiera nowe dane – zamiast czekać na jego cogodzinne przejście.
+    /// </summary>
+    private async Task SprawdzPocztaIWyciagiAsync()
+    {
+        if (_sprawdzanie) return;
+        if (!SyncService.Instance.Skonfigurowana) { OpenSyncSettings(); return; }
+        _sprawdzanie = true;
+        UseWaitCursor = true;
+        try
+        {
+            string wynik = await ImportZdalny.SprawdzTerazAsync(t => UiThread(() => _syncStatus.Text = "🔄 " + t));
+            RefreshCurrent();
+            Ui.Info(this, wynik);
+        }
+        catch (Exception ex) { Ui.Info(this, "Nie udało się sprawdzić poczty i wyciągów:\n" + ex.Message); }
+        finally
+        {
+            _sprawdzanie = false;
+            UseWaitCursor = false;
+            UpdateSyncStatus();
+        }
     }
 
     private void OpenSyncSettings()

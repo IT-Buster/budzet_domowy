@@ -85,6 +85,8 @@ Import historii rachunku w CSV z **VeloBanku** („Historia rachunku …csv”) 
 
 Nie trzeba importować ręcznie: wystarczy wrzucić plik CSV z banku do folderu **Wyciagi** na Dysku Google albo wysłać go sobie mailem jako załącznik. Usługa `budzet-importer` na serwerze domowym HP 630 co godzinę sprawdza folder i Gmaila, wczytuje nowe pliki i wysyła operacje na serwer. Przelewy opłacające rachunki oznacza tylko przy pewnym dopasowaniu (numer konta albo kwota i nazwa); niepewne zostają do ręcznego oznaczenia. Zaszyfrowanych PDF z banków nie czyta. Opis i wdrożenie: [BudzetDomowy.Importer/README.md](BudzetDomowy.Importer/README.md).
 
+**Sprawdź pocztę i wyciągi teraz:** zamiast czekać na cogodzinne przejście – w programie Windows menu **Synchronizacja → Sprawdź pocztę i wyciągi (Dysk) teraz**, na telefonie przycisk w zakładce **Więcej**. Aplikacja zostawia zlecenie na serwerze budżetu, importer (pyta o zlecenia co pół minuty) od razu sprawdza Gmail i folder Wyciagi, a aplikacja po chwili pokazuje wynik i pobiera nowe dane. Działa także z telefonu poza domem.
+
 ### Aktualizacje
 
 Od wersji 0.2.0 program sam sprawdza (najwyżej raz na dobę, przy starcie), czy na GitHubie jest nowsze [wydanie](https://github.com/IT-Buster/budzet_domowy/releases). Ręcznie: **Pomoc → Sprawdź aktualizacje** na Windows, przycisk **Sprawdź aktualizacje** w zakładce **Więcej** na telefonie. Można wybrać „Zaktualizuj teraz”, „Później” albo „Pomiń tę wersję”.

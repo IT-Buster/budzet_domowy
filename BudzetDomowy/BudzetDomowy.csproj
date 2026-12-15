@@ -10,7 +10,7 @@
     <AssemblyName>BudzetDomowy</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
-    <Version>0.6.2</Version>
+    <Version>0.7.0</Version>
     <!-- ikona pliku .exe (skróty, pasek zadań); ten sam wzór co ikona na Androidzie – tools/ikona.py -->
     <ApplicationIcon>budzet.ico</ApplicationIcon>
     <Product>Budżet domowy</Product>

@@ -29,19 +29,43 @@ if (Env("GMAIL_HASLO_APLIKACJI").Length > 0 && Env("GMAIL_LOGIN").Length > 0)
 Log($"Importer wyciągów {wersja}. Źródła: {(zrodla.Count == 0 ? "brak" : string.Join(", ", zrodla.Select(z => z.Nazwa)))}");
 
 var interwal = TimeSpan.FromMinutes(double.Parse(Env("INTERWAL_MINUT", "60"), System.Globalization.CultureInfo.InvariantCulture));
-do
+// Przejście co INTERWAL_MINUT, a także na żądanie z aplikacji („Sprawdź pocztę i wyciągi teraz”):
+// co pół minuty pytamy serwer budżetu, czy ktoś zlecił sprawdzenie (przy okazji serwer wie, że importer działa).
+var nastepne = DateTime.UtcNow;
+long obsluzone = 0;
+while (true)
 {
-    try { await Przejscie(); }
-    catch (Exception e) { Log("BŁĄD: " + e.Message); }
-    if (Env("JEDEN_RAZ") == "1") break;
-    await Task.Delay(interwal);
-} while (true);
+    bool naZadanie = false;
+    try
+    {
+        var stan = await ImportZdalny.StanAsync(jakoImporter: true);
+        if (obsluzone == 0) obsluzone = stan.Zakonczono;               // stare zlecenia sprzed startu już obsłużone
+        naZadanie = stan.Zlecono > stan.Zakonczono && stan.Zlecono > obsluzone;
+        if (naZadanie) { obsluzone = stan.Zlecono; Log("Zlecenie z aplikacji: sprawdzam teraz"); }
+    }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+    { /* serwer chwilowo niedostępny – spróbujemy za pół minuty */ }
+
+    if (naZadanie || DateTime.UtcNow >= nastepne)
+    {
+        string wynik;
+        try { wynik = await Przejscie(); }
+        catch (Exception e) { wynik = "Błąd importu: " + e.Message; Log("BŁĄD: " + e.Message); }
+        nastepne = DateTime.UtcNow + interwal;
+        try { await ImportZdalny.ZapiszWynikAsync($"{DateTime.Now:HH:mm} {wynik}"); }
+        catch (Exception e) { Log("Nie udało się zapisać wyniku na serwerze: " + e.Message); }
+        if (Env("JEDEN_RAZ") == "1") break;
+    }
+    await Task.Delay(TimeSpan.FromSeconds(30));
+}
 return 0;
 
-async Task Przejscie()
+/// <summary>Jedno przejście: Dysk + Gmail + wykrywanie zapłaconych. Zwraca krótki opis wyniku (dla aplikacji).</summary>
+async Task<string> Przejscie()
 {
     // najpierw pobierz zmiany z innych urządzeń (płatności, wcześniej wczytane operacje)
-    if (!await sync.SyncNowAsync()) { Log("Synchronizacja nieudana: " + sync.StatusText); return; }
+    if (!await sync.SyncNowAsync()) { Log("Synchronizacja nieudana: " + sync.StatusText); return "Synchronizacja z serwerem nieudana: " + sync.StatusText; }
+    var nowePliki = new List<string>();
 
     int pliki = 0, dodane = 0, oplacone = 0;
     foreach (var z in zrodla)
@@ -72,6 +96,7 @@ async Task Przejscie()
                 var r = RepoOperacje.Importuj(nowe, propozycje);
                 Repo.SetSetting(klucz, p.Wersja);
                 pliki++; dodane += r.Dodane; oplacone += r.Oplacone;
+                nowePliki.Add($"{w.Bank} (+{r.Dodane})");
                 Log($"{z.Nazwa}: {p.Nazwa} [{skrot}] {w.Bank} …{w.Rachunek[^4..]}: operacji {w.Operacje.Count}, nowych {r.Dodane}, opłaconych płatności {r.Oplacone}"
                     + (propozycje.Count(pr => !pr.Pewna) is > 0 and var n ? $", niepewnych dopasowań {n} (do zatwierdzenia w programie)" : ""));
             }
@@ -93,4 +118,8 @@ async Task Przejscie()
         bool ok = await sync.SyncNowAsync();
         Log($"Przetworzono plików {pliki}: nowych operacji {dodane}, opłaconych płatności {oplacone}. Wysyłka: {sync.StatusText}");
     }
+    string zrodlaTekst = zrodla.Count == 0 ? "(brak skonfigurowanych źródeł)" : string.Join(" i ", zrodla.Select(z => z.Nazwa == "Dysk" ? "Dysk (Wyciagi)" : "Gmail"));
+    return pliki == 0 && oplacone == 0
+        ? $"Sprawdzono {zrodlaTekst} – brak nowych wyciągów."
+        : $"Nowe wyciągi: {(pliki == 0 ? "brak" : string.Join(", ", nowePliki))}; nowych operacji {dodane}, opłaconych płatności {oplacone}.";
 }
