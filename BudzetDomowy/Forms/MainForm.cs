@@ -127,6 +127,15 @@ public class MainForm : Form
             ShowReminder(force: false);
             try { await UpdateForm.SprawdzPrzyStarcieAsync(this); }
             catch { /* sprawdzenie aktualizacji nigdy nie blokuje programu */ }
+            // program bywa otwarty całymi dniami – wtedy sprawdzaj jeszcze co 6 godzin
+            var co6h = new System.Windows.Forms.Timer { Interval = (int)TimeSpan.FromHours(6).TotalMilliseconds };
+            co6h.Tick += async (_, _) =>
+            {
+                try { await UpdateForm.SprawdzPrzyStarcieAsync(this, TimeSpan.FromHours(5)); }
+                catch { }
+            };
+            co6h.Start();
+            FormClosed += (_, _) => co6h.Dispose();
         };
     }
 

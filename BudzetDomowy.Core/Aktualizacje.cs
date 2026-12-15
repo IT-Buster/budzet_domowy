@@ -69,13 +69,15 @@ public static class Aktualizacje
     }
 
     /// <summary>
-    /// Sprawdzenie przy starcie: najwyżej raz na dobę, z pominięciem wersji, którą użytkownik kazał pominąć.
+    /// Sprawdzenie automatyczne – przy każdym uruchomieniu programu (bez <paramref name="minOdstep"/>), a przy powrocie
+    /// aplikacji na telefonie najwyżej co <paramref name="minOdstep"/>. Pomija wersję, którą użytkownik kazał pominąć.
     /// Zwraca wydanie tylko wtedy, gdy jest nowsze niż <paramref name="obecna"/>.
     /// </summary>
-    public static async Task<Wydanie?> SprawdzAutomatycznieAsync(Version obecna)
+    public static async Task<Wydanie?> SprawdzAutomatycznieAsync(Version obecna, TimeSpan? minOdstep = null)
     {
         string? ost = Repo.GetSetting(KluczOstatnie);
-        if (long.TryParse(ost, out long ms) && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - ms < TimeSpan.FromHours(20).TotalMilliseconds)
+        if (minOdstep is TimeSpan odstep && long.TryParse(ost, out long ms)
+            && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - ms < odstep.TotalMilliseconds)
             return null;
 
         var w = await NajnowszeAsync();

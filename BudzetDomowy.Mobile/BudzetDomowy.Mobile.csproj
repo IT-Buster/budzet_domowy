@@ -12,8 +12,8 @@
 
     <ApplicationTitle>Budżet domowy</ApplicationTitle>
     <ApplicationId>pl.waw.bk.budzet</ApplicationId>
-    <ApplicationDisplayVersion>0.7.0</ApplicationDisplayVersion>
-    <ApplicationVersion>12</ApplicationVersion>
+    <ApplicationDisplayVersion>0.7.1</ApplicationDisplayVersion>
+    <ApplicationVersion>13</ApplicationVersion>
     <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
 
     <!-- jeden plik .apk do zainstalowania bezpośrednio na telefonie -->

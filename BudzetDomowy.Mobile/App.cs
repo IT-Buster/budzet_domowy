@@ -18,9 +18,14 @@ public class App : Application
     protected override Window CreateWindow(Microsoft.Maui.IActivationState? activationState)
     {
         var window = new Window(new AppShell()) { Title = "Budżet domowy" };
-        // po powrocie do aplikacji od razu pobierz zmiany z komputera
-        window.Resumed += (_, _) => _ = SyncService.Instance.SyncNowAsync();
-        // nowa wersja na GitHubie – najwyżej raz na dobę, kilka sekund po starcie
+        // po powrocie do aplikacji od razu pobierz zmiany z komputera, a nowej wersji szukaj najwyżej co godzinę
+        // (Android często tylko wznawia aplikację zamiast uruchamiać ją od nowa)
+        window.Resumed += (_, _) =>
+        {
+            _ = SyncService.Instance.SyncNowAsync();
+            _ = Aktualizator.SprawdzPrzyStarcieAsync(TimeSpan.FromHours(1));
+        };
+        // nowa wersja na GitHubie – przy każdym uruchomieniu, kilka sekund po starcie
         window.Created += (_, _) => _ = Task.Delay(TimeSpan.FromSeconds(4)).ContinueWith(_ => Aktualizator.SprawdzPrzyStarcieAsync()).Unwrap();
         return window;
     }

@@ -43,13 +43,24 @@ public class UpdateForm : Form
         });
     }
 
-    /// <summary>Sprawdzenie przy starcie (najwyżej raz na dobę) – okno tylko wtedy, gdy jest nowsza wersja.</summary>
-    public static async Task SprawdzPrzyStarcieAsync(Form owner)
+    private static bool _oknoOtwarte;
+
+    /// <summary>
+    /// Sprawdzenie przy każdym uruchomieniu (i co kilka godzin, gdy program jest otwarty długo – <paramref name="minOdstep"/>):
+    /// okno tylko wtedy, gdy jest nowsza wersja.
+    /// </summary>
+    public static async Task SprawdzPrzyStarcieAsync(Form owner, TimeSpan? minOdstep = null)
     {
-        var w = await Aktualizacje.SprawdzAutomatycznieAsync(Obecna);
-        if (w is null || owner.IsDisposed) return;
-        using var f = new UpdateForm(w);
-        f.ShowDialog(owner);
+        if (_oknoOtwarte) return;
+        var w = await Aktualizacje.SprawdzAutomatycznieAsync(Obecna, minOdstep);
+        if (w is null || owner.IsDisposed || _oknoOtwarte) return;
+        _oknoOtwarte = true;
+        try
+        {
+            using var f = new UpdateForm(w);
+            f.ShowDialog(owner);
+        }
+        finally { _oknoOtwarte = false; }
     }
 
     /// <summary>Menu „Pomoc → Sprawdź aktualizacje”.</summary>
