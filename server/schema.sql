@@ -76,3 +76,14 @@ CREATE INDEX IF NOT EXISTS IX_Operacje_Wersja     ON Operacje (Wersja);
 CREATE INDEX IF NOT EXISTS IX_Dzieci_Wersja       ON Dzieci (Wersja);
 CREATE INDEX IF NOT EXISTS IX_Zobowiazania_Wersja ON Zobowiazania (Wersja);
 CREATE INDEX IF NOT EXISTS IX_Platnosci_Wersja    ON Platnosci (Wersja);
+
+-- od 0.7.0: zlecenie „sprawdź pocztę i wyciągi teraz” z aplikacji dla importera na HP 630 (jeden wiersz).
+-- Czasy w ms od 1970 UTC. Importer co pół minuty pyta o zlecenie i zapisuje wynik.
+CREATE TABLE IF NOT EXISTS Importer (
+    Id          INTEGER PRIMARY KEY CHECK (Id = 1),
+    Zlecono     INTEGER NOT NULL DEFAULT 0,   -- kiedy aplikacja poprosiła o sprawdzenie
+    Zakonczono  INTEGER NOT NULL DEFAULT 0,   -- kiedy importer skończył ostatnie przejście
+    Wynik       TEXT,                         -- krótki opis wyniku ostatniego przejścia
+    Widziany    INTEGER NOT NULL DEFAULT 0    -- ostatni kontakt importera (czy działa)
+);
+INSERT OR IGNORE INTO Importer (Id) VALUES (1);

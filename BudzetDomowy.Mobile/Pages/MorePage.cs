@@ -38,6 +38,16 @@ public class MorePage : ContentPage
                         _url.Text = sync.Url;
                         await sync.SyncNowAsync();
                     }),
+                    // importer na serwerze domowym: Gmail + folder „Wyciagi” na Dysku – na żądanie, zamiast czekać godzinę
+                    Theme.Btn("Sprawdź pocztę i wyciągi (Dysk) teraz", async () =>
+                    {
+                        try
+                        {
+                            string wynik = await ImportZdalny.SprawdzTerazAsync(t => MainThread.BeginInvokeOnMainThread(() => _status.Text = t));
+                            await DisplayAlertAsync("Poczta i wyciągi", wynik, "OK");
+                        }
+                        catch (Exception ex) { await DisplayAlertAsync("Nie udało się", ex.Message, "OK"); }
+                    }, primary: false),
                     _status,
 
                     Header("Podsumowanie roczne"),

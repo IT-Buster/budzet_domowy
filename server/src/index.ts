@@ -12,6 +12,12 @@
  * automatycznie (Auto=1) nie nadpisuje opłaconej, a ręczne opłacenie wygrywa z automatyczną.
  *
  * Całość wykonuje się jednym db.batch(), czyli w jednej transakcji, więc licznik wersji jest spójny.
+ *
+ * Import wyciągów na żądanie (od 0.7.0, ten sam klucz):
+ *   POST /api/import          – aplikacja zleca importerowi na HP 630 sprawdzenie poczty i Dysku teraz
+ *   GET  /api/import          – stan: { zlecono, zakonczono, wynik, widziany } (czasy w ms)
+ *   GET  /api/import?importer=1 – to samo, a przy okazji zapisuje, że importer działa
+ *   POST /api/import/wynik    – importer zapisuje wynik przejścia: { wynik: string }
  */
 
 export interface Env {
@@ -159,6 +165,39 @@ async function sync(req: Request, env: Env): Promise<Response> {
   return json(out);
 }
 
+/** Stan zleceń importu (jeden wiersz; tworzony, gdyby migracja schematu jeszcze nie przeszła). */
+async function importStan(env: Env, importer: boolean): Promise<Record<string, unknown>> {
+  const now = Date.now();
+  const stmts = [env.DB.prepare("INSERT OR IGNORE INTO Importer (Id) VALUES (1)")];
+  if (importer) stmts.push(env.DB.prepare("UPDATE Importer SET Widziany = ?1 WHERE Id = 1").bind(now));
+  stmts.push(env.DB.prepare("SELECT Zlecono AS zlecono, Zakonczono AS zakonczono, Wynik AS wynik, Widziany AS widziany FROM Importer WHERE Id = 1"));
+  const r = await env.DB.batch(stmts);
+  return { ...(r[r.length - 1].results[0] as Record<string, unknown>), teraz: now };
+}
+
+async function importer(req: Request, env: Env, url: URL): Promise<Response> {
+  if (url.pathname === "/api/import" && req.method === "GET")
+    return json(await importStan(env, url.searchParams.get("importer") === "1"));
+  if (url.pathname === "/api/import" && req.method === "POST") {
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO Importer (Id) VALUES (1)"),
+      env.DB.prepare("UPDATE Importer SET Zlecono = ?1 WHERE Id = 1").bind(Date.now()),
+    ]);
+    return json(await importStan(env, false));
+  }
+  if (url.pathname === "/api/import/wynik" && req.method === "POST") {
+    const body = (await req.json().catch(() => ({}))) as { wynik?: unknown };
+    const wynik = String(body.wynik ?? "").slice(0, 2000);
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO Importer (Id) VALUES (1)"),
+      env.DB.prepare("UPDATE Importer SET Zakonczono = ?1, Widziany = ?1, Wynik = ?2 WHERE Id = 1").bind(now, wynik),
+    ]);
+    return json(await importStan(env, false));
+  }
+  return json({ error: "Nie znaleziono" }, 404);
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -170,6 +209,16 @@ export default {
       if (!authorized(req, env)) return json({ error: "Brak dostępu" }, 401);
       try {
         return await sync(req, env);
+      } catch (e) {
+        console.error(e);
+        return json({ error: "Błąd serwera: " + (e instanceof Error ? e.message : String(e)) }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/import" || url.pathname === "/api/import/wynik") {
+      if (!authorized(req, env)) return json({ error: "Brak dostępu" }, 401);
+      try {
+        return await importer(req, env, url);
       } catch (e) {
         console.error(e);
         return json({ error: "Błąd serwera: " + (e instanceof Error ? e.message : String(e)) }, 500);
