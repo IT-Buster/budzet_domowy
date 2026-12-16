@@ -14,3 +14,6 @@ wyciagi/
 # sekrety importera
 .env
 drive.json
+
+# kopie robocze sesji Claude (Worktree)
+.claude/worktrees/
