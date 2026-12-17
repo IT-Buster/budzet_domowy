@@ -14,6 +14,7 @@ wyciagi/
 # sekrety importera
 .env
 drive.json
+velobank-zip.haslo
 
 # kopie robocze sesji Claude (Worktree)
 .claude/worktrees/

@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>BudzetDomowy.Importer</RootNamespace>
-    <Version>0.7.2</Version>
+    <Version>0.8.0</Version>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
@@ -16,6 +16,7 @@
     <ProjectReference Include="..\BudzetDomowy.Core\BudzetDomowy.Core.csproj" />
     <PackageReference Include="Google.Apis.Drive.v3" Version="1.*" />
     <PackageReference Include="MailKit" Version="4.*" />
+    <PackageReference Include="SharpZipLib" Version="1.4.*" />
   </ItemGroup>
 
 </Project>

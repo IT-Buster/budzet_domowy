@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace BudzetDomowy.Bank;
 
@@ -12,6 +13,11 @@ public sealed class Wyciag
     public List<Operacja> Operacje { get; } = new();
     /// <summary>Operacje pominięte, bo jeszcze nie zaksięgowane (blokady kartowe) – trafią przy kolejnym imporcie.</summary>
     public int Pominiete { get; set; }
+    /// <summary>
+    /// Dane niepełne (powiadomienie e-mail z mBanku: ucięte nazwy, maskowane numery kont). Takie operacje mają Id „pw-…”
+    /// i zostają zastąpione pełnymi, gdy pojawi się wyciąg CSV z tego dnia.
+    /// </summary>
+    public bool Slaby { get; init; }
 
     public DateTime? Od => Operacje.Count == 0 ? null : Operacje.Min(o => o.DataOperacji);
     public DateTime? Do => Operacje.Count == 0 ? null : Operacje.Max(o => o.DataOperacji);
@@ -26,7 +32,12 @@ public sealed class Wyciag
         var linie = tekst.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
 
         if (linie.Take(5).Any(l => l.Contains("mBank", StringComparison.OrdinalIgnoreCase)))
-            return MBank(linie);
+        {
+            var w = MBank(linie.Select(Odepnij).ToArray());
+            if (w.Operacje.Count == 0 && w.Pominiete == 0)
+                throw new FormatException("W pliku z mBanku nie znaleziono żadnej operacji (nietypowy układ wierszy?).");
+            return w;
+        }
         if (linie.Length > 0 && linie[0].TrimStart().StartsWith("Numer rachunku", StringComparison.OrdinalIgnoreCase))
             return VeloBank(linie);
 
@@ -46,8 +57,38 @@ public sealed class Wyciag
     {
         if (b.Length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF)
             return Encoding.UTF8.GetString(b, 3, b.Length - 3);
-        try { return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(b); }
+        string tekst;
+        try { tekst = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(b); }
         catch (DecoderFallbackException) { return Cp1250.Value.GetString(b); }
+        return NaprawKodowanie(tekst);
+    }
+
+    /// <summary>
+    /// Plik z mBanku (Windows-1250) otwarty i zapisany ponownie w arkuszu bywa „UTF-8 z Windows-1252”: bajty cp1250 odczytane
+    /// jako cp1252 (np. „Ł” jako „£”, „Ę” jako „Ê”, „Ś” jako „Œ”). Prawdziwy polski tekst w UTF-8 ma znaki spoza cp1252
+    /// (ą, ę, ł, ś, ż…), więc taki plik rozpoznajemy po tym, że ich nie ma, a są typowe znaki z tej pomyłki – wtedy cofamy ją.
+    /// Naprawa jest przyjmowana tylko, gdy po niej pojawiają się polskie litery.
+    /// </summary>
+    internal static string NaprawKodowanie(string tekst)
+    {
+        const string slady = "¥¹£³Êê¯¿Œœ";
+        if (!tekst.Any(c => slady.Contains(c))) return tekst;
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        byte[] bajty;
+        try { bajty = Encoding.GetEncoding(1252, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback).GetBytes(tekst); }
+        catch (EncoderFallbackException) { return tekst; }   // są znaki spoza cp1252 – to prawdziwy UTF-8
+        string naprawiony = Cp1250.Value.GetString(bajty);
+        return naprawiony.Any(c => "ąćęłńśźżĄĆĘŁŃŚŹŻ".Contains(c)) ? naprawiony : tekst;
+    }
+
+    /// <summary>
+    /// Wiersz zamknięty w jednym polu CSV, jak po zapisie przez arkusz: <c>"a;b;""c"";",,</c> → <c>a;b;"c";</c>.
+    /// Oryginalne wiersze mBanku nie zaczynają się od cudzysłowu, więc zwykłych plików to nie dotyczy.
+    /// </summary>
+    private static string Odepnij(string linia)
+    {
+        var m = Regex.Match(linia, "^\"(.*)\",*\\s*$");
+        return m.Success && m.Groups[1].Value.Contains(';') ? m.Groups[1].Value.Replace("\"\"", "\"") : linia;
     }
 
     // ------------------------------------------------------------ VeloBank
@@ -148,7 +189,7 @@ public sealed class Wyciag
         return pola;
     }
 
-    private static DateTime? Data(string s) =>
+    internal static DateTime? Data(string s) =>
         DateTime.TryParseExact(s.Trim(), new[] { "yyyy-MM-dd", "dd.MM.yyyy", "dd-MM-yyyy" }, CultureInfo.InvariantCulture,
             DateTimeStyles.None, out var d) ? d : null;
 
@@ -168,7 +209,7 @@ public sealed class Wyciag
     /// Identyfikator z treści operacji. Saldo po operacji odróżnia dwie identyczne operacje z jednego dnia
     /// (np. dwie kawy po 5,50 zł). Data księgowania celowo pominięta – blokada i zaksięgowanie to ta sama operacja.
     /// </summary>
-    private static string Identyfikator(Operacja o, string saldo)
+    internal static string Identyfikator(Operacja o, string saldo)
     {
         string klucz = string.Join('|', o.Bank, o.Rachunek, o.DataOperacji.ToString("yyyy-MM-dd"),
             o.Kwota.ToString(CultureInfo.InvariantCulture), Cyfry(saldo), o.NrKonta, o.Tytul, o.Kontrahent);

@@ -32,14 +32,63 @@ public static class RepoOperacje
         return wynik;
     }
 
+    /// <summary>Numery własnych rachunków danego banku, z których są już wczytane operacje.</summary>
+    public static List<string> RachunkiBanku(string bank)
+    {
+        using var x = Repo.Open();
+        return x.Query("SELECT DISTINCT Rachunek FROM Operacje WHERE Usuniete=0 AND Bank=$b AND Rachunek<>''", r => r.GetString(0), ("$b", bank));
+    }
+
+    /// <summary>Własne rachunki danego banku: te z wczytanymi operacjami oraz te, na które były przelewy własne (nawet bez wczytanego wyciągu).</summary>
+    public static List<string> RachunkiWlasneBanku(string bank)
+    {
+        using var x = Repo.Open();
+        return x.Query("""
+            SELECT Rachunek FROM Operacje WHERE Usuniete=0 AND Bank=$b AND Rachunek<>''
+            UNION SELECT NrKonta FROM Operacje WHERE Usuniete=0 AND Bank=$b AND Rodzaj='PRZELEW WŁASNY' AND NrKonta<>''
+            """, r => r.GetString(0), ("$b", bank));
+    }
+
     /// <summary>Przygotowuje import: nowe operacje (z kategorią) i propozycje opłacenia płatności.</summary>
     public static (List<Operacja> Nowe, List<Propozycja> Propozycje) Przygotuj(Wyciag w)
     {
         var istniejace = Istniejace(w.Operacje.Select(o => o.Id));
-        var nowe = w.Operacje.Where(o => !istniejace.Contains(o.Id)).GroupBy(o => o.Id).Select(g => g.First()).ToList();
+        var kandydaci = w.Operacje.Where(o => !istniejace.Contains(o.Id)).GroupBy(o => o.Id).Select(g => g.First()).ToList();
+        if (w.Slaby)
+        {
+            // powiadomienia uzupełniają tylko okres po ostatnim pełnym wyciągu – wcześniej mamy dokładniejsze dane z CSV
+            using var x = Repo.Open();
+            var ostatnia = x.Scalar("SELECT MAX(DataOperacji) FROM Operacje WHERE Usuniete=0 AND Rachunek=$r AND Id NOT LIKE 'pw-%'", ("$r", w.Rachunek)) as string;
+            if (ostatnia is not null) kandydaci = kandydaci.Where(o => o.DataOperacji.Date > PD(ostatnia)).ToList();
+        }
+        var nowe = BezDuplikatow(w, kandydaci);
         foreach (var o in nowe) o.Kategoria = Kategoryzacja.Kategoria(o);
         var propozycje = Dopasowanie.Znajdz(nowe, Repo.GetNieoplacone());
         return (nowe, propozycje);
+    }
+
+    /// <summary>
+    /// Ta sama operacja może przyjść z kilku źródeł (CSV, PDF, powiadomienie e-mail) z nieco innym tekstem, więc jej Id się różni.
+    /// Dlatego porównujemy też bank, rachunek, datę i kwotę: ile operacji o takim kluczu jest w pliku, tyle już powinno być w bazie.
+    /// Dodajemy tylko nadwyżkę. Operacje z powiadomień (Id „pw-…”) nie blokują pełnych – te je zastąpią przy zapisie.
+    /// </summary>
+    private static List<Operacja> BezDuplikatow(Wyciag w, List<Operacja> kandydaci)
+    {
+        if (kandydaci.Count == 0) return kandydaci;
+        var wynik = new HashSet<Operacja>();
+        using var x = Repo.Open();
+        foreach (var g in kandydaci.GroupBy(o => (o.Bank, o.Rachunek, Dzien: o.DataOperacji.Date, o.Kwota)))
+        {
+            var k = g.Key;
+            int wPliku = w.Operacje.Where(o => o.Bank == k.Bank && o.Rachunek == k.Rachunek && o.DataOperacji.Date == k.Dzien && o.Kwota == k.Kwota)
+                .Select(o => o.Id).Distinct().Count();
+            long wBazie = Convert.ToInt64(x.Scalar(
+                "SELECT COUNT(*) FROM Operacje WHERE Usuniete=0 AND Bank=$b AND Rachunek=$r AND DataOperacji=$d AND KwotaGr=$k"
+                + (w.Slaby ? "" : " AND Id NOT LIKE 'pw-%'"),
+                ("$b", k.Bank), ("$r", k.Rachunek), ("$d", D(k.Dzien)), ("$k", Repo.Gr(k.Kwota))) ?? 0L);
+            foreach (var o in g.Take((int)Math.Max(0, wPliku - wBazie))) wynik.Add(o);
+        }
+        return kandydaci.Where(wynik.Contains).ToList();
     }
 
     /// <summary>
@@ -71,6 +120,8 @@ public static class RepoOperacje
             }
 
             foreach (var o in nowe)
+            {
+                if (!o.Id.StartsWith("pw-", StringComparison.Ordinal)) ZastapSlaba(x, o, ts);
                 dodane += x.Exec("""
                     INSERT INTO Operacje (Id, Bank, Rachunek, DataOperacji, DataKsiegowania, Rodzaj, KwotaGr, Kontrahent, NrKonta,
                         Tytul, Kategoria, PlatnoscId, Zmieniono, Usuniete, DoWyslania)
@@ -80,6 +131,7 @@ public static class RepoOperacje
                     ("$id", o.Id), ("$b", o.Bank), ("$r", o.Rachunek), ("$do", D(o.DataOperacji)),
                     ("$dk", o.DataKsiegowania is DateTime dk ? D(dk) : null), ("$ro", o.Rodzaj), ("$k", Repo.Gr(o.Kwota)),
                     ("$ko", o.Kontrahent), ("$nr", o.NrKonta), ("$t", o.Tytul), ("$kat", o.Kategoria), ("$p", o.PlatnoscId), ("$ts", ts));
+            }
 
             OznaczPrzelewyWlasne(x, ts);
             x.Commit();
@@ -211,6 +263,24 @@ public static class RepoOperacje
     }
 
     // ------------------------------------------------------------ przelewy między własnymi kontami
+
+    /// <summary>
+    /// Pełna operacja (z CSV albo PDF) zastępuje tę samą operację wczytaną wcześniej z powiadomienia e-mail (Id „pw-…”):
+    /// ta sama kwota na tym rachunku tego samego lub sąsiedniego dnia. Powiązanie z płatnością i kategoria przechodzą na nową.
+    /// </summary>
+    private static void ZastapSlaba(Repo.Ctx x, Operacja o, long ts)
+    {
+        var stara = x.Query("""
+            SELECT Id, PlatnoscId, Kategoria FROM Operacje
+            WHERE Usuniete=0 AND Id LIKE 'pw-%' AND Bank=$b AND Rachunek=$r AND KwotaGr=$k
+              AND ABS(julianday(DataOperacji) - julianday($d)) <= 1
+            ORDER BY ABS(julianday(DataOperacji) - julianday($d)), Id LIMIT 1
+            """, r => (Id: r.GetString(0), Platnosc: r.IsDBNull(1) ? null : r.GetString(1), Kategoria: S(r, 2)),
+            ("$b", o.Bank), ("$r", o.Rachunek), ("$k", Repo.Gr(o.Kwota)), ("$d", D(o.DataOperacji))).FirstOrDefault();
+        if (stara.Id is null) return;
+        x.Exec("UPDATE Operacje SET Usuniete=1, Zmieniono=$ts, DoWyslania=1 WHERE Id=$id", ("$ts", ts), ("$id", stara.Id));
+        if (o.PlatnoscId is null && stara.Platnosc is not null) { o.PlatnoscId = stara.Platnosc; o.Kategoria = stara.Kategoria; }
+    }
 
     /// <summary>
     /// Przelewy między własnymi rachunkami (tymi, z których są zaimportowane wyciągi) to nie wydatek ani wpływ.

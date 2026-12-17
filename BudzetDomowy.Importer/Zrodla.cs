@@ -67,59 +67,78 @@ public sealed class ZrodloDysk : Zrodlo
 }
 
 /// <summary>
-/// Gmail przez IMAP (hasło aplikacji Google). Szuka wiadomości z ostatnich N dni z załącznikami CSV
-/// – np. historia rachunku wysłana sobie mailem. Skrzynkę otwiera tylko do odczytu, niczego nie oznacza.
-/// Zaszyfrowanych PDF z banków NIE czyta (wymagałyby hasła do wyciągów).
+/// Gmail przez IMAP (hasło aplikacji Google). Szuka wiadomości z ostatnich N dni z załącznikami:
+/// CSV (np. historia rachunku wysłana sobie mailem) oraz od VeloBanku i mBanku – ZIP z wyciągiem PDF (VeloBank, hasło
+/// do odszyfrowania dokumentów) i dzienne powiadomienie .htm (mBank). Skrzynkę otwiera tylko do odczytu, niczego nie oznacza.
 /// </summary>
 public sealed class ZrodloGmail : Zrodlo
 {
     private readonly string _login, _haslo;
     private readonly int _dni;
+    private readonly string[] _foldery;
     public override string Nazwa => "Gmail";
 
-    public ZrodloGmail(string login, string haslo, int dni) { _login = login; _haslo = haslo; _dni = dni; }
+    /// <param name="foldery">
+    /// Foldery (etykiety) IMAP do przeszukania. Puste = folder „Wszystkie”, a gdy konto go nie udostępnia przez IMAP – tylko INBOX.
+    /// Maile, którym filtr w Gmailu zdejmuje „Odebrane” i nakłada etykietę (np. powiadomienia mBanku), leżą poza INBOX,
+    /// więc przy ukrytym folderze „Wszystkie” trzeba wskazać ich etykietę (zmienna GMAIL_FOLDERY, po przecinku).
+    /// </param>
+    public ZrodloGmail(string login, string haslo, int dni, string[]? foldery = null)
+    { _login = login; _haslo = haslo; _dni = dni; _foldery = foldery ?? []; }
 
     private async Task<ImapClient> PolaczAsync()
     {
         var c = new ImapClient();
         await c.ConnectAsync("imap.gmail.com", 993, MailKit.Security.SecureSocketOptions.SslOnConnect);
         await c.AuthenticateAsync(_login, _haslo);
-        // „Wszystkie” obejmuje też przeniesione do etykiet i archiwum
-        var folder = c.GetFolder(SpecialFolder.All) ?? c.Inbox;
-        await folder.OpenAsync(FolderAccess.ReadOnly);
         return c;
     }
 
-    private static IMailFolder Folder(ImapClient c) => c.GetFolder(SpecialFolder.All) ?? c.Inbox;
+    private IEnumerable<string> NazwyFolderow(ImapClient c)
+    {
+        if (_foldery.Length > 0) return _foldery;
+        // „Wszystkie” obejmuje też przeniesione do etykiet i archiwum – o ile Gmail udostępnia go przez IMAP
+        return [(c.GetFolder(SpecialFolder.All) ?? c.Inbox).FullName];
+    }
+
+    private static async Task<IMailFolder> OtworzAsync(ImapClient c, string nazwa)
+    {
+        var f = string.Equals(nazwa, "INBOX", StringComparison.OrdinalIgnoreCase) ? c.Inbox : await c.GetFolderAsync(nazwa);
+        await f.OpenAsync(FolderAccess.ReadOnly);
+        return f;
+    }
 
     public override async Task<List<Plik>> ListaAsync()
     {
         using var c = await PolaczAsync();
-        var f = Folder(c);
-        // Gmail rozumie własną składnię wyszukiwania (X-GM-RAW)
-        var ids = await f.SearchAsync(SearchQuery.GMailRawSearch($"has:attachment filename:csv newer_than:{_dni}d"));
-        var wynik = new List<Plik>();
-        if (ids.Count > 0)
+        var wynik = new Dictionary<string, Plik>();   // ta sama wiadomość może leżeć w kilku folderach (etykietach)
+        foreach (var nazwaFolderu in NazwyFolderow(c))
         {
+            var f = await OtworzAsync(c, nazwaFolderu);
+            // Gmail rozumie własną składnię wyszukiwania (X-GM-RAW)
+            var ids = await f.SearchAsync(SearchQuery.GMailRawSearch(
+                $"newer_than:{_dni}d (filename:csv OR ((filename:zip OR filename:htm OR filename:html) (from:velobank.pl OR from:mbank.pl)))"));
+            if (ids.Count == 0) continue;
             var info = await f.FetchAsync(ids, MessageSummaryItems.UniqueId | MessageSummaryItems.BodyStructure | MessageSummaryItems.GMailMessageId);
             foreach (var m in info)
                 foreach (var a in m.Attachments.OfType<BodyPartBasic>())
                 {
                     string nazwa = a.FileName ?? "";
-                    if (!nazwa.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!new[] { ".csv", ".zip", ".htm", ".html" }.Any(r => nazwa.EndsWith(r, StringComparison.OrdinalIgnoreCase))) continue;
                     // id wiadomości w Gmailu jest stałe (także po przeniesieniu do innej etykiety)
-                    wynik.Add(new Plik($"{m.GMailMessageId:x}/{a.PartSpecifier}", nazwa, "1", (m.UniqueId, (BodyPart)a)));
+                    string id = $"{m.GMailMessageId:x}/{a.PartSpecifier}";
+                    wynik.TryAdd(id, new Plik(id, nazwa, "1", (nazwaFolderu, m.UniqueId, (BodyPart)a)));
                 }
         }
         await c.DisconnectAsync(true);
-        return wynik;
+        return wynik.Values.ToList();
     }
 
     public override async Task<byte[]> PobierzAsync(Plik p)
     {
-        var (uid, czesc) = ((UniqueId, BodyPart))p.Dane!;
+        var (folder, uid, czesc) = ((string, UniqueId, BodyPart))p.Dane!;
         using var c = await PolaczAsync();
-        var f = Folder(c);
+        var f = await OtworzAsync(c, folder);
         var part = (MimePart)await f.GetBodyPartAsync(uid, czesc);
         using var ms = new MemoryStream();
         if (part.Content is null) throw new InvalidOperationException("pusty załącznik");

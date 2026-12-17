@@ -10,6 +10,9 @@ using BudzetDomowy.Sync;
 //   INTERWAL_MINUT              – co ile minut sprawdzać (domyślnie 60)
 //   DRIVE_KLUCZ, DRIVE_FOLDER   – plik JSON konta usługi Google i id folderu „Wyciagi” (Dysk wyłączony, gdy brak)
 //   GMAIL_LOGIN, GMAIL_HASLO_APLIKACJI, GMAIL_DNI – poczta przez IMAP (tylko odczyt; wyłączona, gdy brak hasła)
+//   GMAIL_FOLDERY               – foldery/etykiety IMAP do przeszukania, po przecinku (domyślnie „Wszystkie”, a gdy go brak – INBOX);
+//                                 np. "INBOX,Załącznik", gdy filtr przenosi powiadomienia banku do etykiety poza Odebranymi
+//   VELOBANK_ZIP_HASLA          – plik z hasłem(ami) do ZIP-ów z wyciągami VeloBanku, po jednym w linii (domyślnie /run/secrets/velobank_zip)
 //   JEDEN_RAZ=1                 – jedno przejście i koniec (do testów)
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 string Env(string k, string d = "") => Environment.GetEnvironmentVariable(k) is { Length: > 0 } v ? v : d;
@@ -25,8 +28,10 @@ var zrodla = new List<Zrodlo>();
 if (Env("DRIVE_KLUCZ").Length > 0 && File.Exists(Env("DRIVE_KLUCZ")) && Env("DRIVE_FOLDER").Length > 0)
     zrodla.Add(new ZrodloDysk(Env("DRIVE_KLUCZ"), Env("DRIVE_FOLDER")));
 if (Env("GMAIL_HASLO_APLIKACJI").Length > 0 && Env("GMAIL_LOGIN").Length > 0)
-    zrodla.Add(new ZrodloGmail(Env("GMAIL_LOGIN"), Env("GMAIL_HASLO_APLIKACJI"), int.Parse(Env("GMAIL_DNI", "60"))));
-Log($"Importer wyciągów {wersja}. Źródła: {(zrodla.Count == 0 ? "brak" : string.Join(", ", zrodla.Select(z => z.Nazwa)))}");
+    zrodla.Add(new ZrodloGmail(Env("GMAIL_LOGIN"), Env("GMAIL_HASLO_APLIKACJI"), int.Parse(Env("GMAIL_DNI", "60")),
+        Env("GMAIL_FOLDERY").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
+var hasla = WczytajHasla(Env("VELOBANK_ZIP_HASLA", "/run/secrets/velobank_zip"));
+Log($"Importer wyciągów {wersja}. Źródła: {(zrodla.Count == 0 ? "brak" : string.Join(", ", zrodla.Select(z => z.Nazwa)))}. Hasła do ZIP-ów VeloBanku: {hasla.Count}");
 
 var interwal = TimeSpan.FromMinutes(double.Parse(Env("INTERWAL_MINUT", "60"), System.Globalization.CultureInfo.InvariantCulture));
 // Przejście co INTERWAL_MINUT, a także na żądanie z aplikacji („Sprawdź pocztę i wyciągi teraz”):
@@ -82,23 +87,44 @@ async Task<string> Przejscie()
             {
                 byte[] dane = await z.PobierzAsync(p);
                 string skrot = Convert.ToHexString(SHA256.HashData(dane))[..16];
-                Wyciag w;
-                try { w = Wyciag.Wczytaj(dane); }
+                Zalaczniki.Wynik wczytane;
+                try
+                {
+                    var znane = RepoOperacje.RachunkiBanku("VeloBank").ToHashSet();
+                    var mbank = RepoOperacje.RachunkiBanku("mBank");
+                    var mbankWlasne = RepoOperacje.RachunkiWlasneBanku("mBank");
+                    wczytane = Zalaczniki.Wczytaj(p.Nazwa, dane, hasla,
+                        koncowka => koncowka.Length >= 6 ? mbank.FirstOrDefault(r => r.EndsWith(koncowka, StringComparison.Ordinal)) : null,
+                        koncowka => koncowka.Length >= 6 ? mbankWlasne.FirstOrDefault(r => r.EndsWith(koncowka, StringComparison.Ordinal)) : null, znane);
+                }
+                catch (Exception e) when (e is BrakHaslaException or BladSrodowiskaException or InvalidDataException)
+                {
+                    // brak po naszej stronie (hasło, program) albo wyciąg nie przeszedł kontroli sald (błędnie odczytany) –
+                    // nie oznaczamy pliku, żeby po poprawce został wczytany; w logu widać, że coś jest nie tak
+                    Log($"{z.Nazwa}: {p.Nazwa} – {e.Message}; spróbuję ponownie");
+                    continue;
+                }
                 catch (Exception e)
                 {
-                    Log($"{z.Nazwa}: {p.Nazwa} – to nie jest znany wyciąg CSV ({e.Message}), pomijam");
+                    Log($"{z.Nazwa}: {p.Nazwa} – to nie jest znany wyciąg ({e.Message}), pomijam");
                     Repo.SetSetting(klucz, p.Wersja);
                     continue;
                 }
-                var (nowe, propozycje) = RepoOperacje.Przygotuj(w);
-                // bez człowieka zatwierdzamy tylko pewne dopasowania (numer konta albo kwota + nazwa)
-                foreach (var pr in propozycje) pr.Zatwierdzona = pr.Pewna;
-                var r = RepoOperacje.Importuj(nowe, propozycje);
+                foreach (var uwaga in wczytane.Uwagi) Log($"{z.Nazwa}: {p.Nazwa} – {uwaga}");
+
+                foreach (var w in wczytane.Wyciagi)
+                {
+                    var (nowe, propozycje) = RepoOperacje.Przygotuj(w);
+                    // bez człowieka zatwierdzamy tylko pewne dopasowania (numer konta albo kwota + nazwa)
+                    foreach (var pr in propozycje) pr.Zatwierdzona = pr.Pewna;
+                    var r = RepoOperacje.Importuj(nowe, propozycje);
+                    dodane += r.Dodane; oplacone += r.Oplacone;
+                    nowePliki.Add($"{w.Bank} (+{r.Dodane})");
+                    Log($"{z.Nazwa}: {p.Nazwa} [{skrot}] {w.Bank}{(w.Slaby ? " (powiadomienie)" : "")} …{w.Rachunek[^4..]}: operacji {w.Operacje.Count}, nowych {r.Dodane}, opłaconych płatności {r.Oplacone}"
+                        + (propozycje.Count(pr => !pr.Pewna) is > 0 and var n ? $", niepewnych dopasowań {n} (do zatwierdzenia w programie)" : ""));
+                }
                 Repo.SetSetting(klucz, p.Wersja);
-                pliki++; dodane += r.Dodane; oplacone += r.Oplacone;
-                nowePliki.Add($"{w.Bank} (+{r.Dodane})");
-                Log($"{z.Nazwa}: {p.Nazwa} [{skrot}] {w.Bank} …{w.Rachunek[^4..]}: operacji {w.Operacje.Count}, nowych {r.Dodane}, opłaconych płatności {r.Oplacone}"
-                    + (propozycje.Count(pr => !pr.Pewna) is > 0 and var n ? $", niepewnych dopasowań {n} (do zatwierdzenia w programie)" : ""));
+                pliki++;
             }
             catch (Exception e) { Log($"{z.Nazwa}: {p.Nazwa} – błąd: {e.Message}"); }
         }
@@ -123,3 +149,7 @@ async Task<string> Przejscie()
         ? $"Sprawdzono {zrodlaTekst} – brak nowych wyciągów."
         : $"Nowe wyciągi: {(pliki == 0 ? "brak" : string.Join(", ", nowePliki))}; nowych operacji {dodane}, opłaconych płatności {oplacone}.";
 }
+
+/// <summary>Hasła do ZIP-ów po jednym w linii (nowsze na górze). Brak pliku = brak haseł. Hasła nie trafiają do logów.</summary>
+static List<string> WczytajHasla(string plik) =>
+    File.Exists(plik) ? File.ReadAllLines(plik).Select(l => l.Trim()).Where(l => l.Length > 0).ToList() : new List<string>();
